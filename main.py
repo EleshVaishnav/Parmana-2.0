@@ -311,17 +311,15 @@ async def _cmd_image(agent: Agent, raw: str, show_provider: bool) -> None:
 
 # ── Typer Commands ────────────────────────────────────────────────────────────
 
-@app.command()
-def cli(
-    provider: Optional[str] = typer.Option(None, "--provider", "-p", help="LLM provider to use."),
-    model:    Optional[str] = typer.Option(None, "--model",    "-m", help="Model name."),
-    stream:   bool          = typer.Option(True,  "--stream/--no-stream", help="Stream tokens."),
-    show_provider: bool     = typer.Option(True,  "--show-provider/--hide-provider"),
-    show_tokens:   bool     = typer.Option(False, "--show-tokens/--hide-tokens"),
-    prompt_symbol: str      = typer.Option("▸",   "--symbol", help="CLI prompt symbol."),
-    config:   str           = typer.Option("config.yaml", "--config", "-c"),
-):
-    """Start Parmana in interactive CLI mode."""
+def _start_cli(
+    provider: Optional[str],
+    model: Optional[str],
+    stream: bool,
+    show_provider: bool,
+    show_tokens: bool,
+    prompt_symbol: str,
+    config: str,
+) -> None:
     agent = Agent(config_path=config)
 
     if provider:
@@ -336,6 +334,52 @@ def cli(
         show_tokens=show_tokens,
         prompt_symbol=prompt_symbol,
     ))
+
+
+@app.callback(invoke_without_command=True)
+def default_main(
+    ctx: typer.Context,
+    provider: Optional[str] = typer.Option(None, "--provider", "-p", help="LLM provider to use."),
+    model:    Optional[str] = typer.Option(None, "--model",    "-m", help="Model name."),
+    stream:   bool          = typer.Option(True,  "--stream/--no-stream", help="Stream tokens."),
+    show_provider: bool     = typer.Option(True,  "--show-provider/--hide-provider"),
+    show_tokens:   bool     = typer.Option(False, "--show-tokens/--hide-tokens"),
+    prompt_symbol: str      = typer.Option("▸",   "--symbol", help="CLI prompt symbol."),
+    config:   str           = typer.Option("config.yaml", "--config", "-c"),
+):
+    """Parmana 2.0 — multi-provider AI assistant (defaults to interactive CLI)."""
+    if ctx.invoked_subcommand is None:
+        _start_cli(
+            provider=provider,
+            model=model,
+            stream=stream,
+            show_provider=show_provider,
+            show_tokens=show_tokens,
+            prompt_symbol=prompt_symbol,
+            config=config,
+        )
+
+
+@app.command()
+def cli(
+    provider: Optional[str] = typer.Option(None, "--provider", "-p", help="LLM provider to use."),
+    model:    Optional[str] = typer.Option(None, "--model",    "-m", help="Model name."),
+    stream:   bool          = typer.Option(True,  "--stream/--no-stream", help="Stream tokens."),
+    show_provider: bool     = typer.Option(True,  "--show-provider/--hide-provider"),
+    show_tokens:   bool     = typer.Option(False, "--show-tokens/--hide-tokens"),
+    prompt_symbol: str      = typer.Option("▸",   "--symbol", help="CLI prompt symbol."),
+    config:   str           = typer.Option("config.yaml", "--config", "-c"),
+):
+    """Start Parmana in interactive CLI mode."""
+    _start_cli(
+        provider=provider,
+        model=model,
+        stream=stream,
+        show_provider=show_provider,
+        show_tokens=show_tokens,
+        prompt_symbol=prompt_symbol,
+        config=config,
+    )
 
 
 @app.command()
