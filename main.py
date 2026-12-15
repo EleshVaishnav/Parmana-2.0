@@ -30,7 +30,7 @@ from rich.theme import Theme
 import Skills.web_search   # noqa: F401
 import Skills.calculator   # noqa: F401
 
-from Core.agent import Agent
+from core.agent import Agent
 from Skills.registry import registry
 
 # ── Logging ───────────────────────────────────────────────────────────────────

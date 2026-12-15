@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Optional
 
 import httpx
-import yaml
+from core.config_loader import load_config
 
 logger = logging.getLogger(__name__)
 
@@ -655,8 +655,7 @@ class ProviderRouter:
     """
 
     def __init__(self, config_path: str = "config.yaml"):
-        with open(config_path, "r") as f:
-            self._cfg = yaml.safe_load(f)
+        self._cfg = load_config(config_path)
 
         self._providers: dict[str, BaseAdapter] = {}
         self._routing: dict[str, str] = self._cfg.get("routing", {})

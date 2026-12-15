@@ -16,7 +16,8 @@ from typing import AsyncIterator, Callable, Optional, Union
 
 import yaml
 
-from Core.prompt_manager import PromptManager
+from core.config_loader import load_config
+from core.prompt_manager import PromptManager
 from LLM_Gateway.provider_router import Message, ProviderResponse, ProviderRouter
 from Memory.session_memory import SessionMemory
 from Memory.vector_memory import VectorMemory
@@ -138,8 +139,7 @@ class Agent:
         config_path: str = "config.yaml",
         registry: Optional[SkillRegistry] = None,
     ):
-        with open(config_path) as f:
-            self._cfg = yaml.safe_load(f)
+        self._cfg = load_config(config_path)
 
         app_cfg = self._cfg.get("app", {})
         self._default_provider: str = app_cfg.get("default_provider", "openai")

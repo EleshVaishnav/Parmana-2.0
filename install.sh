@@ -3,20 +3,31 @@ set -e
 
 echo "▸ Parmana 2.0 installer"
 
-# Python check
-if ! command -v python3 &>/dev/null; then
-  echo "✗ python3 not found. Install Python 3.10+ and retry."
+# Pick a compatible Python (prefer 3.12 / 3.11 / 3.13 / 3.10 for widest wheel support)
+PYTHON_BIN=""
+for cand in python3.12 python3.11 python3.13 python3.10 python3; do
+  if command -v "$cand" &>/dev/null; then
+    VER=$("$cand" -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")
+    MAJOR=${VER%%.*}
+    MINOR=${VER##*.}
+    if [ "$MAJOR" -eq 3 ] && [ "$MINOR" -ge 10 ]; then
+      PYTHON_BIN="$cand"
+      break
+    fi
+  fi
+done
+
+if [ -z "$PYTHON_BIN" ]; then
+  echo "✗ Python 3.10+ not found. Install Python 3.11 or 3.12 and retry."
   exit 1
 fi
 
-PY_VER=$(python3 -c "import sys; print(sys.version_info.minor)")
-if [ "$PY_VER" -lt 10 ]; then
-  echo "✗ Python 3.10+ required. Found 3.$PY_VER"
-  exit 1
-fi
+echo "▸ Using $PYTHON_BIN ($($PYTHON_BIN --version))"
 
-# Clone or update
-if [ -d "Parmana-2.0" ]; then
+# Clone or update (skip if already inside repo)
+if [ -f "main.py" ] && [ -f "requirements.txt" ]; then
+  echo "▸ Running inside Parmana-2.0 directory."
+elif [ -d "Parmana-2.0" ]; then
   echo "▸ Directory exists — pulling latest..."
   cd Parmana-2.0 && git pull
 else
@@ -27,26 +38,36 @@ fi
 # Virtual environment
 if [ ! -d ".venv" ]; then
   echo "▸ Creating virtual environment..."
-  python3 -m venv .venv
+  "$PYTHON_BIN" -m venv .venv
 fi
 
 source .venv/bin/activate
-
-# Upgrade pip silently
 pip install --upgrade pip -q
 
-# Install dependencies
-echo "▸ Installing dependencies (this may take a minute)..."
-pip install -r requirements.txt -q
+# Install dependencies (--full for vector memory + all 25+ provider SDKs)
+if [ "$1" = "--full" ]; then
+  echo "▸ Installing full dependencies (including ChromaDB & extra SDKs)..."
+  pip install -r requirements-full.txt -q
+else
+  echo "▸ Installing core dependencies (fast setup)..."
+  pip install -r requirements.txt -q
+fi
 
 # .env setup
 if [ ! -f ".env" ]; then
-  cp .env.example .env
-  echo "▸ .env created from .env.example — add your API keys."
+  if [ -f "env.example" ]; then
+    cp env.example .env
+  elif [ -f ".env.example" ]; then
+    cp .env.example .env
+  fi
+  echo "▸ .env created — add your API keys (or run Ollama locally)."
 else
   echo "▸ .env already exists — skipping."
 fi
 
 echo ""
-echo "✓ Done. To start:"
+echo "✓ Ready! Start Parmana 2.0:"
 echo "  cd Parmana-2.0 && source .venv/bin/activate && python main.py"
+echo ""
+echo "Optional full stack (ChromaDB vector memory, Telegram, extra cloud SDKs):"
+echo "  pip install -r requirements-full.txt"

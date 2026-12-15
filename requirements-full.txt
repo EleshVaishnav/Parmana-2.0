@@ -1,0 +1,25 @@
+-r requirements.txt
+
+# ── Extra LLM Providers ───────────────────────────────────────────────────────
+mistralai>=1.0.0
+boto3>=1.34.0
+cohere>=5.5.0
+fal-client>=0.4.2
+fireworks-ai>=0.15.0
+runwayml>=0.1.0
+zhipuai>=2.1.0
+qianfan>=0.3.10
+dashscope>=1.20.0
+
+# ── Long-Term Vector Memory (requires Python 3.10–3.13 for onnxruntime) ───────
+chromadb>=0.5.3
+sentence-transformers>=3.0.1
+tiktoken>=0.7.0
+
+# ── Channels ──────────────────────────────────────────────────────────────────
+python-telegram-bot>=21.4
+aiohttp>=3.9.0
+
+# ── Dev / Testing ─────────────────────────────────────────────────────────────
+pytest>=8.2.0
+pytest-asyncio>=0.23.7

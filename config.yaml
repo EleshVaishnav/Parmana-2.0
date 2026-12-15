@@ -217,7 +217,7 @@ providers:
     enabled: true
     adapter: CloudflareAdapter          # builds URL from account+gateway IDs
     base_url: ~
-    default_model: @cf/meta/llama-3.1-8b-instruct
+    default_model: "@cf/meta/llama-3.1-8b-instruct"
     timeout: 60
     max_retries: 3
 

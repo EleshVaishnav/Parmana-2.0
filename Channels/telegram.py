@@ -12,7 +12,6 @@ import logging
 import os
 from typing import Optional
 
-import yaml
 from telegram import (
     BotCommand,
     InlineKeyboardButton,
@@ -29,7 +28,8 @@ from telegram.ext import (
     filters,
 )
 
-from Core.agent import Agent
+from core.agent import Agent
+from core.config_loader import load_config
 
 logger = logging.getLogger(__name__)
 
@@ -38,8 +38,7 @@ logger = logging.getLogger(__name__)
 
 def _load_cfg() -> dict:
     try:
-        with open("config.yaml") as f:
-            return yaml.safe_load(f).get("telegram", {})
+        return load_config("config.yaml").get("telegram", {})
     except Exception:
         return {}
 

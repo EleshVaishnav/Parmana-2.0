@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Optional, Union
 from urllib.request import urlopen
 
-import yaml
+from core.config_loader import load_config
 
 logger = logging.getLogger(__name__)
 
@@ -25,8 +25,7 @@ logger = logging.getLogger(__name__)
 
 def _load_cfg() -> dict:
     try:
-        with open("config.yaml") as f:
-            return yaml.safe_load(f).get("vision", {})
+        return load_config("config.yaml").get("vision", {})
     except Exception:
         return {}
 

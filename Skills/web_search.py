@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-import yaml
+from core.config_loader import load_config
 from duckduckgo_search import DDGS
 
 from Skills.registry import Skill, SkillParam, registry
@@ -21,8 +21,7 @@ logger = logging.getLogger(__name__)
 
 def _load_cfg() -> dict:
     try:
-        with open("config.yaml") as f:
-            return yaml.safe_load(f).get("skills", {}).get("web_search", {})
+        return load_config("config.yaml").get("skills", {}).get("web_search", {})
     except Exception:
         return {}
 

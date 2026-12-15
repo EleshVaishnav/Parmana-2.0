@@ -16,10 +16,10 @@ import os
 from typing import Optional
 
 import httpx
-import yaml
 from aiohttp import web
 
-from Core.agent import Agent
+from core.agent import Agent
+from core.config_loader import load_config
 
 logger = logging.getLogger(__name__)
 
@@ -28,8 +28,7 @@ logger = logging.getLogger(__name__)
 
 def _load_cfg() -> dict:
     try:
-        with open("config.yaml") as f:
-            return yaml.safe_load(f).get("whatsapp", {})
+        return load_config("config.yaml").get("whatsapp", {})
     except Exception:
         return {}
 

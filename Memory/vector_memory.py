@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass
 from typing import Optional
 
-import yaml
+from core.config_loader import load_config
 
 logger = logging.getLogger(__name__)
 
@@ -44,8 +44,7 @@ class VectorMemory:
     """
 
     def __init__(self, config_path: str = "config.yaml"):
-        with open(config_path) as f:
-            cfg = yaml.safe_load(f)
+        cfg = load_config(config_path)
 
         mem_cfg = cfg.get("memory", {}).get("vector", {})
 
@@ -67,8 +66,18 @@ class VectorMemory:
         self._embedder = None
 
         if self._enabled:
-            self._init_chroma()
-            self._init_embedder()
+            try:
+                self._init_chroma()
+                self._init_embedder()
+            except ImportError as e:
+                logger.warning(
+                    f"Vector memory disabled (missing optional package: {e}). "
+                    "Install full extras via: pip install -r requirements-full.txt"
+                )
+                self._enabled = False
+                self._client = None
+                self._collection = None
+                self._embedder = None
 
     # ── Init ──────────────────────────────────────────────────────────────────
 

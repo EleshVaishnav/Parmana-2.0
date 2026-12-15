@@ -6,9 +6,14 @@
 
 ## Install
 
-**Linux / Mac**
+**Linux / Mac (Fast Core Setup — Python 3.10–3.15+)**
 ```bash
 curl -sSL https://raw.githubusercontent.com/EleshVaishnav/Parmana-2.0/main/install.sh | bash
+```
+
+**Linux / Mac (Full Stack — includes ChromaDB vector memory, Telegram, extra cloud SDKs; Python 3.10–3.13)**
+```bash
+curl -sSL https://raw.githubusercontent.com/EleshVaishnav/Parmana-2.0/main/install.sh | bash -s -- --full
 ```
 
 **Windows (PowerShell)**
@@ -16,7 +21,9 @@ curl -sSL https://raw.githubusercontent.com/EleshVaishnav/Parmana-2.0/main/insta
 iwr -useb https://raw.githubusercontent.com/EleshVaishnav/Parmana-2.0/main/install.bat -OutFile install.bat; .\install.bat
 ```
 
-Then add your API keys to `.env` (created automatically from `.env.example`).
+Then add your API keys to `.env` (created automatically from `env.example`), or run offline with Ollama.
+
+> **Fast vs Full install:** `requirements.txt` installs the fast core harness (~22 providers, CLI, web search, calculator, vision/OCR) in seconds on Python 3.10–3.15+. Run `pip install -r requirements-full.txt` (Python 3.10–3.13) for ChromaDB + `sentence-transformers` vector memory, Telegram/WhatsApp, and extra cloud SDKs.
 
 ---
 
@@ -204,13 +211,15 @@ result = await agent.run(user_input="what's in this chart?", image="chart.png")
 Parmana 2.0/
 ├── main.py                  ← Entry point + CLI REPL
 ├── config.yaml              ← All runtime settings
-├── .env.example             ← API keys template
-├── requirements.txt         ← Dependencies
+├── env.example              ← API keys template
+├── requirements.txt         ← Fast core dependencies
+├── requirements-full.txt    ← Full extras (ChromaDB, Telegram, extra SDKs)
 ├── system_prompt.txt        ← Personality + prompt template
 ├── LLM_Gateway/
 │   └── provider_router.py   ← All provider adapters + routing
-├── Core/
+├── core/
 │   ├── agent.py             ← Brain loop (tool calling, streaming, vision)
+│   ├── config_loader.py     ← YAML loader with ${VAR:-default} expansion
 │   └── prompt_manager.py    ← Memory injection + turn lifecycle
 ├── Memory/
 │   ├── session_memory.py    ← Short-term (in-RAM, rolling window)
@@ -282,7 +291,7 @@ Inline commands work in chat: `/new`, `/status`, `/provider <name>`.
 
 ## Requirements
 
-- Python 3.10+
+- Python 3.10+ (3.10–3.13 recommended for full ChromaDB/ONNX vector memory)
 - Git
 - Tesseract (optional, for OCR fallback) — [install guide](https://github.com/tesseract-ocr/tesseract)
 - Ollama (optional, for local models) — [ollama.com](https://ollama.com)

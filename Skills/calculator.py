@@ -12,7 +12,7 @@ import operator
 import re
 from typing import Any
 
-import yaml
+from core.config_loader import load_config
 from Skills.registry import Skill, SkillParam, registry
 
 logger = logging.getLogger(__name__)
@@ -22,8 +22,7 @@ logger = logging.getLogger(__name__)
 
 def _load_cfg() -> dict:
     try:
-        with open("config.yaml") as f:
-            return yaml.safe_load(f).get("skills", {}).get("calculator", {})
+        return load_config("config.yaml").get("skills", {}).get("calculator", {})
     except Exception:
         return {}
 
