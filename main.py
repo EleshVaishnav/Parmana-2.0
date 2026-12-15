@@ -56,6 +56,7 @@ import Skills.calculator   # noqa: F401
 import Skills.code_runner  # noqa: F401
 
 from core.agent import Agent
+from core.cli_menu import select_option
 from Skills.registry import registry
 
 # ── Rich Console ──────────────────────────────────────────────────────────────
@@ -88,14 +89,21 @@ async def _repl(
     show_provider: bool,
     show_tokens: bool,
     prompt_symbol: str,
+    show_menu: bool = True,
 ):
     """Interactive REPL loop."""
     console.print(
         f"[banner]Parmana 2.0[/banner] [meta]·[/meta] "
         f"[provider]{agent._default_provider}[/provider] [meta]·[/meta] "
         f"[tool]{', '.join(agent.skills) or 'none'}[/tool]\n"
-        "[meta]Type /help for commands, /exit to quit.[/meta]"
+        "[meta]Type /menu for arrow-key options, /help for commands, /exit to quit.[/meta]"
     )
+
+    if show_menu and sys.stdin.isatty() and sys.stdout.isatty():
+        should_continue = await _run_interactive_menu(agent)
+        if not should_continue:
+            console.print("[meta]bye.[/meta]")
+            return
 
     while True:
         # ── Input ──────────────────────────────────────────────────────────
@@ -113,6 +121,12 @@ async def _repl(
         if user_input.lower() in ("/exit", "/quit", "exit", "quit"):
             console.print("[meta]bye.[/meta]")
             break
+
+        if user_input.lower() in ("/menu", "/m"):
+            if not await _run_interactive_menu(agent):
+                console.print("[meta]bye.[/meta]")
+                break
+            continue
 
         if user_input.lower() == "/help":
             _print_help()
@@ -140,12 +154,20 @@ async def _repl(
             console.print("[meta]Skills:[/meta] " + ", ".join(agent.skills))
             continue
 
+        if user_input.lower() == "/provider":
+            _pick_provider(agent)
+            continue
+
         if user_input.lower().startswith("/provider "):
             _cmd_set_provider(agent, user_input)
             continue
 
         if user_input.lower().startswith("/model "):
             _cmd_set_model(agent, user_input)
+            continue
+
+        if user_input.lower() == "/task":
+            _pick_task(agent)
             continue
 
         if user_input.lower().startswith("/task "):
@@ -219,19 +241,85 @@ async def _repl(
 
 def _print_help() -> None:
     console.print(
+        "[bold]/menu[/bold]            interactive arrow-key menu\n"
         "[bold]/help[/bold]            this message\n"
         "[bold]/status[/bold]          agent + memory status\n"
         "[bold]/new[/bold]             clear session memory\n"
         "[bold]/reset[/bold]           clear session + vector memory\n"
         "[bold]/providers[/bold]       list loaded providers\n"
         "[bold]/skills[/bold]          list enabled skills\n"
-        "[bold]/provider <name>[/bold] switch provider\n"
+        "[bold]/provider \\[name][/bold] switch provider (arrow menu if omitted)\n"
         "[bold]/model <name>[/bold]    switch model\n"
-        "[bold]/task <type>[/bold]     hint routing (code/fast/reasoning/local)\n"
+        "[bold]/task \\[type][/bold]     hint routing (arrow menu if omitted)\n"
         "[bold]/image <path>[/bold]    analyze an image file\n"
         "[bold]/reload[/bold]          hot-reload system_prompt.txt\n"
         "[bold]/exit[/bold]            quit"
     )
+
+
+def _pick_provider(agent: Agent) -> None:
+    options = [
+        (p, f"{p} (active)" if p == agent._default_provider else p)
+        for p in agent.providers
+    ]
+    choice = select_option("Select Provider", options)
+    if choice:
+        agent.set_provider(choice)
+        console.print(f"[meta]provider →[/meta] [provider]{choice}[/provider]")
+
+
+def _pick_task(agent: Agent) -> None:
+    routing = agent._cfg.get("routing", {})
+    options = [(t, f"{t} → {prov}") for t, prov in routing.items()]
+    choice = select_option("Route by Task", options)
+    if choice:
+        provider = routing[choice]
+        try:
+            agent.set_provider(provider)
+            console.print(f"[meta]task={choice} → provider=[/meta][provider]{provider}[/provider]")
+        except Exception as e:
+            console.print(f"[error]{e}[/error]")
+
+
+async def _run_interactive_menu(agent: Agent) -> bool:
+    """Arrow-key action menu. Returns True to enter/stay in chat REPL, False to exit."""
+    while True:
+        choice = select_option(
+            "Parmana 2.0",
+            [
+                ("chat", f"Start Chat ({agent._default_provider})"),
+                ("provider", f"Switch Provider ({len(agent.providers)} loaded)"),
+                ("task", "Route by Task (code / fast / reasoning / local)"),
+                ("demo", "Run AI Harness Demo"),
+                ("bench", "Benchmark Providers (sim)"),
+                ("status", "Show Status & Skills"),
+                ("exit", "Exit"),
+            ],
+        )
+        if choice is None or choice == "chat":
+            return True
+        if choice == "exit":
+            return False
+        if choice == "provider":
+            _pick_provider(agent)
+            continue
+        if choice == "task":
+            _pick_task(agent)
+            continue
+        if choice == "status":
+            _print_status(agent)
+            continue
+        if choice == "demo":
+            await _run_demo_showcase(agent, live=False)
+            continue
+        if choice == "bench":
+            await _run_bench_suite(
+                agent,
+                prompt="Explain the difference between threads and asyncio in two sentences.",
+                providers=None,
+                sim=True,
+            )
+            continue
 
 
 def _print_status(agent: Agent) -> None:
@@ -453,17 +541,11 @@ def run(
     asyncio.run(_once())
 
 
-@app.command()
-def demo(
-    config: str = typer.Option("config.yaml", "--config", "-c"),
-    live: bool = typer.Option(False, "--live", help="Also run a live turn against the configured provider."),
-):
-    """Run an offline-ready AI Harness showcase (routing, fallback, tools, memory)."""
+async def _run_demo_showcase(agent: Agent, live: bool = False) -> None:
+    """Execute the AI Harness demo showcase."""
     from rich.table import Table
     from core.agent import _parse_tool_calls
     from LLM_Gateway.provider_router import BaseAdapter, Message, ProviderResponse, ProviderRouter
-
-    agent = Agent(config_path=config)
 
     console.print(
         f"[banner]Parmana 2.0 — AI Harness Demo[/banner]\n"
@@ -471,7 +553,6 @@ def demo(
         f"[meta]Active skills:[/meta] [tool]{', '.join(agent.skills)}[/tool]\n"
     )
 
-    # 1. Task routing table
     routing_table = Table(title="1. Intent-Based Task Routing", show_header=True)
     routing_table.add_column("Task Hint", style="cyan")
     routing_table.add_column("Target Provider", style="green")
@@ -479,7 +560,6 @@ def demo(
         routing_table.add_row(task_name, str(prov))
     console.print(routing_table)
 
-    # 2. Simulated fallback chain recovery (zero API keys needed)
     class _SimAdapter(BaseAdapter):
         def __init__(self, name: str, fail: bool = False):
             super().__init__(name, {"default_model": f"{name}-demo"})
@@ -508,33 +588,101 @@ def demo(
         "groq": _SimAdapter("groq", fail=False),
     }
 
-    async def _run_demo() -> None:
-        fb_resp = await sim_router.chat([Message(role="user", content="ping")], provider="openai")
+    fb_resp = await sim_router.chat([Message(role="user", content="ping")], provider="openai")
+    console.print(
+        f"\n[bold]2. Fallback Resilience:[/bold] primary=[error]openai (failed)[/error] "
+        f"→ recovered via [provider]{fb_resp.provider}[/provider] ({fb_resp.latency_ms:.1f}ms)"
+    )
+
+    raw_output = '<tool name="calculator"><args>{"expression": "x**2 - 5*x + 6", "mode": "solve"}</args></tool>'
+    parsed = _parse_tool_calls(raw_output)
+    calc_res = await registry.call(parsed[0]["tool"], parsed[0]["args"])
+    conv_res = await registry.call("unit_convert", {"value": 42, "from_unit": "km", "to_unit": "m"})
+    console.print(
+        f"[bold]3. Normalized Tool Call:[/bold] parsed={parsed[0]} → [tool]{calc_res.output}[/tool]"
+    )
+    console.print(f"[bold]   Unit Conversion:[/bold] 42 km → [tool]{conv_res.output}[/tool]")
+
+    if live:
+        console.print("\n[bold]4. Live Provider Turn:[/bold]")
+        res = await agent.run(user_input="In one sentence, explain what an AI harness does.", stream=False)
+        console.print(res.reply)
         console.print(
-            f"\n[bold]2. Fallback Resilience:[/bold] primary=[error]openai (failed)[/error] "
-            f"→ recovered via [provider]{fb_resp.provider}[/provider] ({fb_resp.latency_ms:.1f}ms)"
+            f"[meta]provider={res.provider} model={res.model} "
+            f"latency={res.latency_ms:.0f}ms tokens={res.input_tokens}+{res.output_tokens}[/meta]"
         )
 
-        # 3. Universal tool-call parser + async execution
-        raw_output = '<tool name="calculator"><args>{"expression": "x**2 - 5*x + 6", "mode": "solve"}</args></tool>'
-        parsed = _parse_tool_calls(raw_output)
-        calc_res = await registry.call(parsed[0]["tool"], parsed[0]["args"])
-        conv_res = await registry.call("unit_convert", {"value": 42, "from_unit": "km", "to_unit": "m"})
-        console.print(
-            f"[bold]3. Normalized Tool Call:[/bold] parsed={parsed[0]} → [tool]{calc_res.output}[/tool]"
-        )
-        console.print(f"[bold]   Unit Conversion:[/bold] 42 km → [tool]{conv_res.output}[/tool]")
 
-        if live:
-            console.print("\n[bold]4. Live Provider Turn:[/bold]")
-            res = await agent.run(user_input="In one sentence, explain what an AI harness does.", stream=False)
-            console.print(res.reply)
-            console.print(
-                f"[meta]provider={res.provider} model={res.model} "
-                f"latency={res.latency_ms:.0f}ms tokens={res.input_tokens}+{res.output_tokens}[/meta]"
-            )
+@app.command()
+def demo(
+    config: str = typer.Option("config.yaml", "--config", "-c"),
+    live: bool = typer.Option(False, "--live", help="Also run a live turn against the configured provider."),
+):
+    """Run an offline-ready AI Harness showcase (routing, fallback, tools, memory)."""
+    agent = Agent(config_path=config)
+    asyncio.run(_run_demo_showcase(agent, live=live))
 
-    asyncio.run(_run_demo())
+
+async def _run_bench_suite(
+    agent: Agent,
+    prompt: str,
+    providers: Optional[str],
+    sim: bool,
+) -> None:
+    from rich.markup import escape
+    from rich.table import Table
+    from LLM_Gateway.provider_router import BaseAdapter, Message, ProviderResponse
+
+    target_names = (
+        [p.strip() for p in providers.split(",") if p.strip()]
+        if providers
+        else [p for p in ("openai", "anthropic", "groq", "gemini") if p in agent.providers]
+    )
+
+    if not target_names:
+        console.print("[error]No matching providers loaded.[/error]")
+        raise typer.Exit(code=1)
+
+    if sim:
+        class _BenchSim(BaseAdapter):
+            def __init__(self, name: str, idx: int):
+                super().__init__(name, {"default_model": f"{name}-sim"})
+                self._idx = idx
+
+            async def chat(self, messages, model=None, stream=False, **kwargs):
+                await asyncio.sleep(0.02 * (self._idx + 1))
+                return ProviderResponse(
+                    text=f"[{self.name}] Threads share memory via OS scheduling; asyncio uses cooperative single-thread event loops.",
+                    provider=self.name,
+                    model=self._model(model),
+                    input_tokens=16,
+                    output_tokens=22,
+                    latency_ms=20.0 * (self._idx + 1),
+                )
+
+        adapters = {n: _BenchSim(n, i) for i, n in enumerate(target_names)}
+    else:
+        adapters = {n: agent._router.get(n) for n in target_names}
+
+    async def _probe(name: str):
+        try:
+            resp = await adapters[name].chat([Message(role="user", content=prompt)], stream=False)
+            preview = escape((resp.text or "").replace("\n", " ")[:48])
+            return name, resp.model, f"{resp.latency_ms:.1f}", f"{resp.input_tokens}/{resp.output_tokens}", "OK", preview
+        except Exception as e:
+            return name, "-", "-", "-", "ERR", escape(str(e)[:48])
+
+    results = await asyncio.gather(*(_probe(n) for n in target_names))
+    table = Table(title=f"Parmana 2.0 — Provider Benchmark ({'sim' if sim else 'live'})")
+    table.add_column("Provider", style="cyan")
+    table.add_column("Model", style="white")
+    table.add_column("Latency (ms)", justify="right", style="green")
+    table.add_column("Tokens (In/Out)", justify="right")
+    table.add_column("Status")
+    table.add_column("Preview", style="dim white")
+    for row in results:
+        table.add_row(*row)
+    console.print(table)
 
 
 @app.command()
@@ -558,64 +706,8 @@ def bench(
     config: str = typer.Option("config.yaml", "--config", "-c"),
 ):
     """Benchmark latency, token usage, and status across multiple LLM providers."""
-    from rich.markup import escape
-    from rich.table import Table
-    from LLM_Gateway.provider_router import BaseAdapter, Message, ProviderResponse
-
     agent = Agent(config_path=config)
-    target_names = (
-        [p.strip() for p in providers.split(",") if p.strip()]
-        if providers
-        else [p for p in ("openai", "anthropic", "groq", "gemini") if p in agent.providers]
-    )
-
-    if not target_names:
-        console.print("[error]No matching providers loaded.[/error]")
-        raise typer.Exit(code=1)
-
-    async def _run_bench():
-        if sim:
-            class _BenchSim(BaseAdapter):
-                def __init__(self, name: str, idx: int):
-                    super().__init__(name, {"default_model": f"{name}-sim"})
-                    self._idx = idx
-
-                async def chat(self, messages, model=None, stream=False, **kwargs):
-                    await asyncio.sleep(0.02 * (self._idx + 1))
-                    return ProviderResponse(
-                        text=f"[{self.name}] Threads share memory via OS scheduling; asyncio uses cooperative single-thread event loops.",
-                        provider=self.name,
-                        model=self._model(model),
-                        input_tokens=16,
-                        output_tokens=22,
-                        latency_ms=20.0 * (self._idx + 1),
-                    )
-
-            adapters = {n: _BenchSim(n, i) for i, n in enumerate(target_names)}
-        else:
-            adapters = {n: agent._router.get(n) for n in target_names}
-
-        async def _probe(name: str):
-            try:
-                resp = await adapters[name].chat([Message(role="user", content=prompt)], stream=False)
-                preview = escape((resp.text or "").replace("\n", " ")[:48])
-                return name, resp.model, f"{resp.latency_ms:.1f}", f"{resp.input_tokens}/{resp.output_tokens}", "OK", preview
-            except Exception as e:
-                return name, "-", "-", "-", "ERR", escape(str(e)[:48])
-
-        results = await asyncio.gather(*(_probe(n) for n in target_names))
-        table = Table(title=f"Parmana 2.0 — Provider Benchmark ({'sim' if sim else 'live'})")
-        table.add_column("Provider", style="cyan")
-        table.add_column("Model", style="white")
-        table.add_column("Latency (ms)", justify="right", style="green")
-        table.add_column("Tokens (In/Out)", justify="right")
-        table.add_column("Status")
-        table.add_column("Preview", style="dim white")
-        for row in results:
-            table.add_row(*row)
-        console.print(table)
-
-    asyncio.run(_run_bench())
+    asyncio.run(_run_bench_suite(agent, prompt=prompt, providers=providers, sim=sim))
 
 
 # ── Entry ─────────────────────────────────────────────────────────────────────

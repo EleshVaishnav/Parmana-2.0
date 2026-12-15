@@ -56,9 +56,10 @@ python main.py bench --sim
 
 | Command | What it does |
 |---|---|
-| `/provider <name>` | Switch LLM provider live |
+| `/menu` | Open interactive arrow-key menu (`↑`/`↓` + Enter) |
+| `/provider [name]` | Switch LLM provider live (arrow menu if omitted) |
 | `/model <name>` | Switch model live |
-| `/task <type>` | Route by task hint (`code` `fast` `reasoning` `local`) |
+| `/task [type]` | Route by task hint (arrow menu if omitted) |
 | `/image <path\|url>` | Analyze an image |
 | `/new` | Clear session memory |
 | `/reset` | Clear session + vector memory |
