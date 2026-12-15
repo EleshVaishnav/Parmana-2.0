@@ -285,7 +285,10 @@ class GroqAdapter(BaseAdapter):
 class MistralAdapter(BaseAdapter):
     def __init__(self, name: str, cfg: dict):
         super().__init__(name, cfg)
-        from mistralai import Mistral
+        try:
+            from mistralai import Mistral
+        except ImportError:
+            from mistralai.client import Mistral
         self._client = Mistral(api_key=os.getenv("MISTRAL_API_KEY", ""))
 
     async def chat(self, messages, model=None, stream=False, **kwargs):
@@ -699,6 +702,8 @@ class ProviderRouter:
             try:
                 self._providers[name] = adapter_cls(name, pcfg)
                 logger.debug(f"Loaded provider: {name} ({adapter_cls_name})")
+            except ImportError as e:
+                logger.debug(f"Optional SDK missing for provider '{name}': {e}")
             except Exception as e:
                 logger.warning(f"Failed to init provider '{name}': {e}")
 

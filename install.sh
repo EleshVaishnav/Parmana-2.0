@@ -29,9 +29,10 @@ if [ -f "main.py" ] && [ -f "requirements.txt" ]; then
   echo "▸ Running inside Parmana-2.0 directory."
 elif [ -d "Parmana-2.0" ]; then
   echo "▸ Directory exists — pulling latest..."
-  cd Parmana-2.0 && git pull
+  cd Parmana-2.0 && git pull -q
 else
-  git clone https://github.com/EleshVaishnav/Parmana-2.0.git
+  echo "▸ Cloning Parmana 2.0..."
+  git clone -q https://github.com/EleshVaishnav/Parmana-2.0.git
   cd Parmana-2.0
 fi
 
@@ -42,15 +43,15 @@ if [ ! -d ".venv" ]; then
 fi
 
 source .venv/bin/activate
-pip install --upgrade pip -q
+pip install --disable-pip-version-check --no-input --upgrade pip -q
 
 # Install dependencies (--full for vector memory + all 25+ provider SDKs)
 if [ "$1" = "--full" ]; then
   echo "▸ Installing full dependencies (including ChromaDB & extra SDKs)..."
-  pip install -r requirements-full.txt -q
+  pip install --disable-pip-version-check --no-input -r requirements-full.txt -q
 else
   echo "▸ Installing core dependencies (fast setup)..."
-  pip install -r requirements.txt -q
+  pip install --disable-pip-version-check --no-input -r requirements.txt -q
 fi
 
 # .env setup

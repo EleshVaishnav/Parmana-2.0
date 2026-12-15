@@ -17,6 +17,31 @@ from typing import Optional
 from dotenv import load_dotenv
 load_dotenv()
 
+# ── Quiet noisy third-party loggers/progress bars by default ─────────────────
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+os.environ.setdefault("HF_HUB_VERBOSITY", "error")
+
+_log_level = os.getenv("LOG_LEVEL", "WARNING").upper()
+logging.basicConfig(
+    level=_log_level,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+if _log_level != "DEBUG":
+    for _noisy in (
+        "httpx",
+        "httpx2",
+        "httpcore",
+        "huggingface_hub",
+        "sentence_transformers",
+        "transformers",
+        "chromadb",
+        "qianfan",
+        "bce_python_sdk",
+    ):
+        logging.getLogger(_noisy).setLevel(logging.ERROR)
+logger = logging.getLogger(__name__)
+
 import typer
 from rich.console import Console
 from rich.markdown import Markdown
@@ -33,13 +58,6 @@ import Skills.code_runner  # noqa: F401
 
 from core.agent import Agent
 from Skills.registry import registry
-
-# ── Logging ───────────────────────────────────────────────────────────────────
-logging.basicConfig(
-    level=os.getenv("LOG_LEVEL", "WARNING"),
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-)
-logger = logging.getLogger(__name__)
 
 # ── Rich Console ──────────────────────────────────────────────────────────────
 _THEME = Theme({

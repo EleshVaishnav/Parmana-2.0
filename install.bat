@@ -21,9 +21,10 @@ if exist "main.py" if exist "requirements.txt" (
 ) else if exist "Parmana-2.0" (
     echo ^> Directory exists - pulling latest...
     cd Parmana-2.0
-    git pull
+    git pull -q
 ) else (
-    git clone https://github.com/EleshVaishnav/Parmana-2.0.git
+    echo ^> Cloning Parmana 2.0...
+    git clone -q https://github.com/EleshVaishnav/Parmana-2.0.git
     cd Parmana-2.0
 )
 
@@ -34,15 +35,15 @@ if not exist ".venv" (
 )
 
 call .venv\Scripts\activate.bat
-pip install --upgrade pip -q
+pip install --disable-pip-version-check --no-input --upgrade pip -q
 
 :: Install dependencies
 if "%~1"=="--full" (
     echo ^> Installing full dependencies...
-    pip install -r requirements-full.txt -q
+    pip install --disable-pip-version-check --no-input -r requirements-full.txt -q
 ) else (
     echo ^> Installing core dependencies (fast setup)...
-    pip install -r requirements.txt -q
+    pip install --disable-pip-version-check --no-input -r requirements.txt -q
 )
 
 :: .env setup

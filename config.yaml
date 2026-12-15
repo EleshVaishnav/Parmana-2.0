@@ -7,7 +7,7 @@ app:
   name: Parmana
   version: "2.0"
   env: ${APP_ENV:-development}
-  log_level: ${LOG_LEVEL:-INFO}
+  log_level: ${LOG_LEVEL:-WARNING}
   default_provider: ${DEFAULT_PROVIDER:-openai}
 
 # ── Provider Registry ─────────────────────────────────────────────────────────
