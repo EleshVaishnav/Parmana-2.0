@@ -407,10 +407,9 @@ def demo(
     live: bool = typer.Option(False, "--live", help="Also run a live turn against the configured provider."),
 ):
     """Run an offline-ready AI Harness showcase (routing, fallback, tools, memory)."""
-    from rich.markup import escape
     from rich.table import Table
     from core.agent import _parse_tool_calls
-    from LLM_Gateway.provider_router import BaseAdapter, Message, ProviderResponse
+    from LLM_Gateway.provider_router import BaseAdapter, Message, ProviderResponse, ProviderRouter
 
     agent = Agent(config_path=config)
 
