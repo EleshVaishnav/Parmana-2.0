@@ -62,6 +62,25 @@ _PLAIN_JSON_RE = re.compile(
 )
 
 
+def _extract_plain_json_objects(text: str) -> list[tuple[int, int, dict]]:
+    """Scan text for standalone JSON objects containing a 'tool' key (supports nested args)."""
+    decoder = json.JSONDecoder()
+    found: list[tuple[int, int, dict]] = []
+    idx = 0
+    while idx < len(text):
+        start = text.find("{", idx)
+        if start == -1:
+            break
+        try:
+            obj, end = decoder.raw_decode(text, start)
+            if isinstance(obj, dict) and "tool" in obj:
+                found.append((start, end, obj))
+            idx = end
+        except json.JSONDecodeError:
+            idx = start + 1
+    return found
+
+
 def _parse_tool_calls(text: str) -> list[dict]:
     """
     Extract tool call dicts from model output.
@@ -89,13 +108,8 @@ def _parse_tool_calls(text: str) -> list[dict]:
 
     # 3. Plain JSON (only if nothing found above)
     if not calls:
-        for match in _PLAIN_JSON_RE.finditer(text):
-            try:
-                obj = json.loads(match.group(0))
-                if "tool" in obj:
-                    calls.append({"tool": obj["tool"], "args": obj.get("args", {})})
-            except json.JSONDecodeError:
-                pass
+        for _, _, obj in _extract_plain_json_objects(text):
+            calls.append({"tool": obj["tool"], "args": obj.get("args", obj.get("arguments", {}))})
 
     # Deduplicate by (tool, args) identity
     seen = set()
@@ -113,7 +127,8 @@ def _strip_tool_calls(text: str) -> str:
     """Remove tool call markup from final reply."""
     text = _JSON_BLOCK_RE.sub("", text)
     text = _XML_TOOL_RE.sub("", text)
-    text = re.sub(r'\{[^{}]*"tool"\s*:\s*"\w+"[^{}]*\}', "", text)
+    for start, end, _ in reversed(_extract_plain_json_objects(text)):
+        text = text[:start] + text[end:]
     return text.strip()
 
 

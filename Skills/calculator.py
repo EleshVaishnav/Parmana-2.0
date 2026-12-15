@@ -229,7 +229,7 @@ async def unit_convert(
             "kg": u.kilogram, "kilogram": u.kilogram,
             "g": u.gram, "gram": u.gram,
             "lb": u.pound, "lbs": u.pound, "pound": u.pound,
-            "oz": u.ounce, "ounce": u.ounce,
+            "oz": u.pound / 16, "ounce": u.pound / 16,
             # time
             "s": u.second, "sec": u.second, "second": u.second,
             "min": u.minute, "minute": u.minute,

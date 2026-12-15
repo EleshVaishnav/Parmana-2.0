@@ -44,6 +44,10 @@ python main.py telegram
 
 # WhatsApp webhook
 python main.py whatsapp
+
+# Offline-ready AI Harness showcase & provider benchmark
+python main.py demo
+python main.py bench --sim
 ```
 
 ---

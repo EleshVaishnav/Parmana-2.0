@@ -187,43 +187,66 @@ class AnthropicAdapter(BaseAdapter):
 class GeminiAdapter(BaseAdapter):
     def __init__(self, name: str, cfg: dict):
         super().__init__(name, cfg)
-        import google.generativeai as genai
-        genai.configure(api_key=os.getenv("GEMINI_API_KEY", ""))
+        from google import genai
+        from google.genai import types
         self._genai = genai
+        self._types = types
+        self._client = None
+
+    def _get_client(self):
+        if self._client is None:
+            api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+            self._client = self._genai.Client(api_key=api_key) if api_key else self._genai.Client()
+        return self._client
 
     async def chat(self, messages, model=None, stream=False, **kwargs):
         t0 = time.monotonic()
         model = self._model(model)
-        gmodel = self._genai.GenerativeModel(model)
+        types = self._types
 
-        history = []
-        prompt = ""
+        system_parts = [m.content for m in messages if m.role == "system" and m.content]
+        contents = []
         for m in messages:
             if m.role == "system":
-                prompt = m.content + "\n\n"
-            elif m.role == "user":
-                history.append({"role": "user", "parts": [prompt + m.content]})
-                prompt = ""
-            elif m.role == "assistant":
-                history.append({"role": "model", "parts": [m.content]})
+                continue
+            role = "model" if m.role == "assistant" else "user"
+            contents.append(types.Content(role=role, parts=[types.Part.from_text(text=m.content)]))
 
-        last_user = history.pop() if history and history[-1]["role"] == "user" else None
-        chat = gmodel.start_chat(history=history)
+        config = (
+            types.GenerateContentConfig(system_instruction="\n\n".join(system_parts))
+            if system_parts
+            else None
+        )
+        client = self._get_client()
 
-        if last_user:
-            user_text = last_user["parts"][0]
-        else:
-            user_text = ""
+        if stream:
+            return self._stream(client, model, contents, config)
 
-        resp = await asyncio.to_thread(chat.send_message, user_text)
-
+        resp = await client.aio.models.generate_content(
+            model=model,
+            contents=contents,
+            config=config,
+        )
+        usage = getattr(resp, "usage_metadata", None)
         return ProviderResponse(
-            text=resp.text,
+            text=resp.text or "",
             provider=self.name,
             model=model,
+            input_tokens=getattr(usage, "prompt_token_count", 0) or 0,
+            output_tokens=getattr(usage, "candidates_token_count", 0) or 0,
             latency_ms=(time.monotonic() - t0) * 1000,
             raw=resp,
         )
+
+    async def _stream(self, client, model: str, contents, config) -> AsyncIterator[StreamChunk]:
+        async for chunk in await client.aio.models.generate_content_stream(
+            model=model,
+            contents=contents,
+            config=config,
+        ):
+            if chunk.text:
+                yield StreamChunk(delta=chunk.text, provider=self.name, model=model)
+        yield StreamChunk(delta="", done=True, provider=self.name, model=model)
 
 
 # ── Groq Adapter ──────────────────────────────────────────────────────────────

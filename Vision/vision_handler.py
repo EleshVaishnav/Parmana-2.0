@@ -234,15 +234,16 @@ async def _vision_gemini(
     model: str,
     api_key: str,
 ) -> str:
-    import asyncio
-    import google.generativeai as genai
-    from google.generativeai.types import BlobDict
+    from google import genai
+    from google.genai import types
 
-    genai.configure(api_key=api_key)
-    gmodel = genai.GenerativeModel(model)
-    image_part = {"mime_type": mime_type, "data": image_bytes}
-    resp = await asyncio.to_thread(gmodel.generate_content, [image_part, prompt])
-    return resp.text
+    client = genai.Client(api_key=api_key)
+    image_part = types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
+    resp = await client.aio.models.generate_content(
+        model=model,
+        contents=[image_part, prompt],
+    )
+    return resp.text or ""
 
 
 async def _vision_openai_compat(

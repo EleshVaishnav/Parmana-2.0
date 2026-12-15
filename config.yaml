@@ -328,6 +328,12 @@ skills:
     enabled: true
     use_sympy: true                # symbolic math over eval()
 
+  code_runner:
+    enabled: true
+    timeout: 10                    # max execution seconds
+    use_docker: false              # set true for container isolation when Docker is installed
+    max_output_chars: 4000
+
 # ── Vision ────────────────────────────────────────────────────────────────────
 vision:
   enabled: true
