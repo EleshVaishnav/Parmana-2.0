@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from typing import Callable, Optional, Sequence, Tuple
 
@@ -99,40 +100,41 @@ def select_option(
     total = len(options)
     rendered_lines = 0
 
+    def _fit(text: str, limit: int) -> str:
+        return text if len(text) <= limit else text[: max(1, limit - 1)] + "…"
+
     def _render() -> int:
         nonlocal rendered_lines
+        cols = max(36, shutil.get_terminal_size((80, 24)).columns - 1)
         if rendered_lines > 0:
-            out.write(f"\x1b[{rendered_lines}A\r")
+            out.write(f"\x1b[{rendered_lines}A\r\x1b[J")
 
         start, end = compute_window(idx, total, max_visible)
-        lines: list[str] = [f"\x1b[2K\x1b[1m{title}\x1b[0m \x1b[2m(↑/↓ move, Enter select, Esc cancel)\x1b[0m"]
+        header = _fit(f"{title} (↑/↓ move, Enter select, Esc cancel)", cols)
+        lines: list[str] = [f"\x1b[1m{header}\x1b[0m"]
         if start > 0:
-            lines.append(f"\x1b[2K  \x1b[2m↑ {start} more\x1b[0m")
+            lines.append(f"  \x1b[2m↑ {start} more\x1b[0m")
         for i in range(start, end):
             _, label = options[i]
+            trimmed = _fit(label, cols - 4)
             if i == idx:
-                lines.append(f"\x1b[2K  \x1b[32;1m❯ {label}\x1b[0m")
+                lines.append(f"  \x1b[32;1m❯ {trimmed}\x1b[0m")
             else:
-                lines.append(f"\x1b[2K    \x1b[2m{label}\x1b[0m")
+                lines.append(f"    \x1b[2m{trimmed}\x1b[0m")
         if end < total:
-            lines.append(f"\x1b[2K  \x1b[2m↓ {total - end} more\x1b[0m")
+            lines.append(f"  \x1b[2m↓ {total - end} more\x1b[0m")
 
-        # Clear any leftover line from previous taller viewport
-        while len(lines) < rendered_lines:
-            lines.append("\x1b[2K")
-
-        out.write("\n".join(lines) + "\n")
+        out.write("\r\n".join(lines) + "\r\n")
         out.flush()
         rendered_lines = len(lines)
         return rendered_lines
 
     def _clear() -> None:
+        nonlocal rendered_lines
         if rendered_lines > 0:
-            out.write(f"\x1b[{rendered_lines}A\r")
-            for _ in range(rendered_lines):
-                out.write("\x1b[2K\n")
-            out.write(f"\x1b[{rendered_lines}A\r")
+            out.write(f"\x1b[{rendered_lines}A\r\x1b[J")
             out.flush()
+            rendered_lines = 0
 
     def _run_loop(read_fn: Callable[[], str]) -> Optional[str]:
         nonlocal idx
@@ -169,7 +171,7 @@ def select_option(
     fd = sys.stdin.fileno()
     old_attrs = termios.tcgetattr(fd)
     try:
-        tty.setraw(fd)
+        tty.setcbreak(fd)
         return _run_loop(lambda: read_key_posix(fd))
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)

@@ -495,7 +495,15 @@ class ZhipuAdapter(BaseAdapter):
 class QianfanAdapter(BaseAdapter):
     def __init__(self, name: str, cfg: dict):
         super().__init__(name, cfg)
-        import qianfan
+        import contextlib
+        import io
+        prev_level = logging.root.manager.disable
+        logging.disable(logging.WARNING)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                import qianfan
+        finally:
+            logging.disable(prev_level)
         os.environ["QIANFAN_ACCESS_KEY"] = os.getenv("QIANFAN_ACCESS_KEY", "")
         os.environ["QIANFAN_SECRET_KEY"] = os.getenv("QIANFAN_SECRET_KEY", "")
         self._qianfan = qianfan
