@@ -45,7 +45,6 @@ logger = logging.getLogger(__name__)
 import typer
 from rich.console import Console
 from rich.markdown import Markdown
-from rich.panel import Panel
 from rich.prompt import Prompt
 from rich.rule import Rule
 from rich.text import Text
@@ -92,14 +91,10 @@ async def _repl(
 ):
     """Interactive REPL loop."""
     console.print(
-        Panel(
-            "[banner]Parmana 2.0[/banner]\n"
-            f"[meta]provider=[/meta][provider]{agent._default_provider}[/provider]  "
-            f"[meta]skills=[/meta][tool]{', '.join(agent.skills) or 'none'}[/tool]\n"
-            "[meta]Type /help for commands. Ctrl+C or /exit to quit.[/meta]",
-            expand=False,
-            border_style="dim white",
-        )
+        f"[banner]Parmana 2.0[/banner] [meta]·[/meta] "
+        f"[provider]{agent._default_provider}[/provider] [meta]·[/meta] "
+        f"[tool]{', '.join(agent.skills) or 'none'}[/tool]\n"
+        "[meta]Type /help for commands, /exit to quit.[/meta]"
     )
 
     while True:
@@ -224,23 +219,18 @@ async def _repl(
 
 def _print_help() -> None:
     console.print(
-        Panel(
-            "[bold]/help[/bold]            this message\n"
-            "[bold]/status[/bold]          agent + memory status\n"
-            "[bold]/new[/bold]             clear session memory\n"
-            "[bold]/reset[/bold]           clear session + vector memory\n"
-            "[bold]/providers[/bold]       list loaded providers\n"
-            "[bold]/skills[/bold]          list enabled skills\n"
-            "[bold]/provider <name>[/bold] switch provider\n"
-            "[bold]/model <name>[/bold]    switch model\n"
-            "[bold]/task <type>[/bold]     hint routing (code/fast/reasoning/local)\n"
-            "[bold]/image <path>[/bold]    analyze an image file\n"
-            "[bold]/reload[/bold]          hot-reload system_prompt.txt\n"
-            "[bold]/exit[/bold]            quit",
-            title="Commands",
-            border_style="dim white",
-            expand=False,
-        )
+        "[bold]/help[/bold]            this message\n"
+        "[bold]/status[/bold]          agent + memory status\n"
+        "[bold]/new[/bold]             clear session memory\n"
+        "[bold]/reset[/bold]           clear session + vector memory\n"
+        "[bold]/providers[/bold]       list loaded providers\n"
+        "[bold]/skills[/bold]          list enabled skills\n"
+        "[bold]/provider <name>[/bold] switch provider\n"
+        "[bold]/model <name>[/bold]    switch model\n"
+        "[bold]/task <type>[/bold]     hint routing (code/fast/reasoning/local)\n"
+        "[bold]/image <path>[/bold]    analyze an image file\n"
+        "[bold]/reload[/bold]          hot-reload system_prompt.txt\n"
+        "[bold]/exit[/bold]            quit"
     )
 
 
@@ -253,7 +243,7 @@ def _print_status(agent: Agent) -> None:
         f"[meta]session:[/meta]   [meta]{s['session']}[/meta]",
         f"[meta]vector:[/meta]    [meta]{s['vector']}[/meta]",
     ]
-    console.print(Panel("\n".join(lines), title="Status", border_style="dim white", expand=False))
+    console.print("\n".join(lines))
 
 
 def _cmd_set_provider(agent: Agent, raw: str) -> None:
@@ -476,13 +466,9 @@ def demo(
     agent = Agent(config_path=config)
 
     console.print(
-        Panel(
-            "[banner]Parmana 2.0 — AI Harness Demo[/banner]\n"
-            f"[meta]Loaded providers:[/meta] [provider]{len(agent.providers)}[/provider]  "
-            f"[meta]Active skills:[/meta] [tool]{', '.join(agent.skills)}[/tool]",
-            expand=False,
-            border_style="cyan",
-        )
+        f"[banner]Parmana 2.0 — AI Harness Demo[/banner]\n"
+        f"[meta]Loaded providers:[/meta] [provider]{len(agent.providers)}[/provider]  "
+        f"[meta]Active skills:[/meta] [tool]{', '.join(agent.skills)}[/tool]\n"
     )
 
     # 1. Task routing table
