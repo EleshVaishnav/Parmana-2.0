@@ -16,7 +16,7 @@ final class HarnessClient {
     var isRunningSkill = false
     var showSetupSheet = false
     var showCommandPalette = false
-    var showInspector = true
+    var showInspector = false
     var connectionError: String?
     var repoPath: String
 

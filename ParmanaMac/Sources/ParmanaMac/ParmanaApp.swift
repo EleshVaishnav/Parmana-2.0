@@ -10,7 +10,7 @@ struct ParmanaApp: App {
             ZStack {
                 NavigationSplitView {
                     SidebarView(client: client)
-                        .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 300)
+                        .navigationSplitViewColumnWidth(min: 200, ideal: 225, max: 260)
                 } detail: {
                     HStack(spacing: 0) {
                         ChatView(client: client)

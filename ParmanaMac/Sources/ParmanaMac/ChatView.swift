@@ -9,85 +9,83 @@ struct ChatView: View {
     @State private var isDropTargeted = false
 
     var body: some View {
-        ZStack {
-            CyberGridBackground()
+        VStack(spacing: 0) {
+            topBar
 
-            VStack(spacing: 0) {
-                topStatusBar
-                Divider().overlay(EleshTheme.border)
-
-                if let error = client.connectionError {
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(EleshTheme.danger)
-                        Text(error)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(EleshTheme.text)
-                            .lineLimit(2)
-                        Spacer()
-                        Button("Locate Folder…") { client.chooseRepoFolder() }
-                        Button("Retry") { client.restart() }
-                    }
-                    .padding(10)
-                    .background(EleshTheme.danger.opacity(0.14))
-                    Divider().overlay(EleshTheme.border)
+            if let error = client.connectionError {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(EleshTheme.danger)
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(EleshTheme.text)
+                        .lineLimit(2)
+                    Spacer()
+                    Button("Locate Folder…") { client.chooseRepoFolder() }
+                    Button("Retry") { client.restart() }
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(EleshTheme.danger.opacity(0.14))
+            }
 
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        if client.messages.isEmpty {
-                            emptyState
-                        } else {
-                            LazyVStack(alignment: .leading, spacing: 14) {
-                                ForEach(client.messages) { msg in
-                                    MessageBubble(
-                                        message: msg,
-                                        isLastAssistant: msg.id == client.messages.last(where: { $0.role == .assistant })?.id,
-                                        onRegenerate: { client.regenerateLast() },
-                                        onRunCode: { code in
-                                            client.runSkill("run_python", args: ["code": code])
-                                        }
-                                    )
-                                    .id(msg.id)
-                                }
-                            }
-                            .padding(20)
-                        }
-                    }
-                    .onChange(of: client.messages.last?.text) { _, _ in
-                        if let lastId = client.messages.last?.id {
-                            withAnimation(.easeOut(duration: 0.15)) {
-                                proxy.scrollTo(lastId, anchor: .bottom)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    if client.messages.isEmpty {
+                        emptyState
+                    } else {
+                        LazyVStack(alignment: .leading, spacing: 20) {
+                            ForEach(client.messages) { msg in
+                                MessageBubble(
+                                    message: msg,
+                                    isLastAssistant: msg.id == client.messages.last(where: { $0.role == .assistant })?.id,
+                                    onRegenerate: { client.regenerateLast() },
+                                    onRunCode: { code in
+                                        client.runSkill("run_python", args: ["code": code])
+                                    }
+                                )
+                                .id(msg.id)
                             }
                         }
+                        .frame(maxWidth: 740)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 20)
                     }
-                    .onChange(of: client.messages.count) { _, _ in
-                        if let lastId = client.messages.last?.id {
+                }
+                .onChange(of: client.messages.last?.text) { _, _ in
+                    if let lastId = client.messages.last?.id {
+                        withAnimation(.easeOut(duration: 0.15)) {
                             proxy.scrollTo(lastId, anchor: .bottom)
                         }
                     }
                 }
-
-                Divider().overlay(EleshTheme.border)
-                composerBar
+                .onChange(of: client.messages.count) { _, _ in
+                    if let lastId = client.messages.last?.id {
+                        proxy.scrollTo(lastId, anchor: .bottom)
+                    }
+                }
             }
+
+            composerBar
         }
+        .background(EleshTheme.bg)
         .overlay {
             if isDropTargeted {
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: 14)
                     .stroke(EleshTheme.neon, style: StrokeStyle(lineWidth: 2, dash: [8]))
-                    .background(EleshTheme.neon.opacity(0.06))
+                    .background(EleshTheme.neon.opacity(0.05))
                     .overlay {
                         VStack(spacing: 8) {
                             Image(systemName: "photo.badge.plus")
                                 .font(.largeTitle)
                                 .foregroundStyle(EleshTheme.neon)
-                            Text("Drop image to attach for Vision / OCR")
-                                .font(.headline.monospaced())
+                            Text("Drop image for Vision / OCR")
+                                .font(.headline)
                                 .foregroundStyle(EleshTheme.neon)
                         }
                     }
-                    .padding(12)
+                    .padding(16)
             }
         }
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
@@ -95,119 +93,71 @@ struct ChatView: View {
         }
     }
 
-    private var topStatusBar: some View {
-        HStack(spacing: 10) {
-            Text("AI HARNESS")
-                .font(.caption2.monospaced().bold())
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(EleshTheme.neon.opacity(0.12))
-                .foregroundStyle(EleshTheme.neon)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(EleshTheme.neon.opacity(0.4)))
-
-            Text("\(client.status.provider) · \(client.status.model.isEmpty ? "ready" : client.status.model)")
-                .font(.caption.monospaced())
-                .foregroundStyle(EleshTheme.muted)
-                .lineLimit(1)
+    private var topBar: some View {
+        HStack {
+            HStack(spacing: 6) {
+                Text(client.status.provider)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(EleshTheme.text)
+                if !client.status.model.isEmpty {
+                    Text("· \(client.status.model)")
+                        .font(.caption)
+                        .foregroundStyle(EleshTheme.muted)
+                }
+            }
 
             Spacer()
 
             Button {
                 client.showCommandPalette = true
             } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "command")
-                    Text("Palette ⌘K")
-                }
-                .font(.caption.monospaced())
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(EleshTheme.bg2)
-                .foregroundStyle(EleshTheme.text)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(EleshTheme.border))
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 13))
+                    .foregroundStyle(EleshTheme.muted)
+                    .padding(6)
             }
             .buttonStyle(.plain)
+            .help("Command Palette (⌘K)")
 
             Button {
                 client.showInspector.toggle()
             } label: {
                 Image(systemName: "sidebar.right")
-                    .font(.subheadline)
+                    .font(.system(size: 13))
                     .foregroundStyle(client.showInspector ? EleshTheme.neon : EleshTheme.muted)
-                    .padding(5)
-                    .background(EleshTheme.bg2)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(client.showInspector ? EleshTheme.neon.opacity(0.5) : EleshTheme.border))
+                    .padding(6)
             }
             .buttonStyle(.plain)
-            .help("Toggle Harness Inspector (⌘I)")
+            .help("Toggle Tools & Inspector (⌘I)")
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 18)
         .padding(.vertical, 10)
-        .background(EleshTheme.bg2.opacity(0.92))
     }
 
     private var emptyState: some View {
         VStack(spacing: 18) {
-            Spacer(minLength: 42)
+            Spacer(minLength: 90)
 
-            VStack(spacing: 8) {
-                Text("HAR BAR NAYA")
-                    .font(.caption.monospaced().bold())
-                    .tracking(2.2)
-                    .foregroundStyle(EleshTheme.neon)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(EleshTheme.neon.opacity(0.6)))
-
-                Text("PARMANA")
-                    .font(.system(size: 40, weight: .heavy, design: .monospaced))
+            VStack(spacing: 6) {
+                Text("Parmana")
+                    .font(.system(size: 32, weight: .bold, design: .rounded))
                     .foregroundStyle(EleshTheme.text)
-
-                Text("Engineered by Elesh Vaishnav · 27 Providers · Hybrid ChromaDB Memory · Sandbox Tools")
-                    .font(.caption.monospaced())
+                Text("Har Bar Naya · by Elesh")
+                    .font(.subheadline)
                     .foregroundStyle(EleshTheme.muted)
-                    .multilineTextAlignment(.center)
             }
 
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                StarterCard(
-                    tag: "01 // MATH + UNITS",
-                    title: "Solve & Convert",
-                    prompt: "Solve x^2 - 5x + 6 = 0 and convert 42 km to miles",
-                    accent: EleshTheme.neon
-                ) { client.sendMessage($0) }
-
-                StarterCard(
-                    tag: "02 // SANDBOX",
-                    title: "Run Isolated Python",
-                    prompt: "Use run_python to compute the first 12 Fibonacci primes",
-                    accent: EleshTheme.blue
-                ) { client.sendMessage($0) }
-
-                StarterCard(
-                    tag: "03 // LIVE SEARCH",
-                    title: "Web Intelligence",
-                    prompt: "Search the web for latest open-weight AI harness news",
-                    accent: EleshTheme.purple
-                ) { client.sendMessage($0) }
-
-                StarterCard(
-                    tag: "04 // ARCHITECTURE",
-                    title: "About Parmana",
-                    prompt: "Explain how Parmana works as a provider-agnostic AI Harness",
-                    accent: EleshTheme.neonDim
-                ) { client.sendMessage($0) }
+            HStack(spacing: 8) {
+                QuickChip("Solve x² - 5x + 6 = 0") { client.sendMessage("Solve x^2 - 5x + 6 = 0") }
+                QuickChip("Run Python primes") { client.sendMessage("Use run_python to print the first 10 primes") }
+                QuickChip("Latest AI news") { client.sendMessage("Search the web for latest open-weight LLM news") }
             }
-            .frame(maxWidth: 660)
-            .padding(.top, 8)
+            .padding(.top, 6)
 
             Spacer()
         }
         .frame(maxWidth: .infinity)
-        .padding(28)
+        .padding(32)
     }
 
     private var composerBar: some View {
@@ -218,12 +168,12 @@ struct ChatView: View {
                         Image(nsImage: nsImg)
                             .resizable()
                             .scaledToFill()
-                            .frame(width: 28, height: 28)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .frame(width: 26, height: 26)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
                     }
                     Text((img as NSString).lastPathComponent)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(EleshTheme.neon)
+                        .font(.caption)
+                        .foregroundStyle(EleshTheme.text)
                         .lineLimit(1)
                     Button {
                         attachedImagePath = nil
@@ -234,40 +184,32 @@ struct ChatView: View {
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .padding(.vertical, 4)
                 .background(EleshTheme.bg3)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(EleshTheme.neon.opacity(0.4)))
+                .clipShape(Capsule())
             }
 
             HStack(alignment: .bottom, spacing: 10) {
                 Button {
                     pickImage()
                 } label: {
-                    Image(systemName: "photo.badge.plus")
-                        .font(.title3)
-                        .foregroundStyle(EleshTheme.neon)
+                    Image(systemName: "plus.circle")
+                        .font(.system(size: 20))
+                        .foregroundStyle(EleshTheme.muted)
                 }
-                .buttonStyle(.borderless)
-                .help("Attach image for Vision / OCR (or drag & drop)")
+                .buttonStyle(.plain)
+                .padding(.bottom, 5)
+                .help("Attach image")
 
-                HStack(spacing: 8) {
-                    Text("▸")
-                        .font(.body.monospaced().bold())
-                        .foregroundStyle(EleshTheme.neon)
-                    TextField("Ask Parmana anything… (Return to send, ⌘K for commands)", text: $draft, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .font(.system(.body, design: .monospaced))
-                        .foregroundStyle(EleshTheme.text)
-                        .lineLimit(1...6)
-                        .onSubmit {
-                            submit()
-                        }
-                }
-                .padding(10)
-                .background(EleshTheme.bg2)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(EleshTheme.border))
+                TextField("Message Parmana…", text: $draft, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.body)
+                    .foregroundStyle(EleshTheme.text)
+                    .lineLimit(1...6)
+                    .padding(.vertical, 6)
+                    .onSubmit {
+                        submit()
+                    }
 
                 Button {
                     submit()
@@ -276,19 +218,27 @@ struct ChatView: View {
                         ProgressView()
                             .controlSize(.small)
                             .tint(EleshTheme.neon)
-                            .frame(width: 30, height: 30)
+                            .frame(width: 28, height: 28)
                     } else {
                         Image(systemName: "arrow.up.circle.fill")
-                            .font(.system(size: 28))
-                            .foregroundStyle(canSend ? EleshTheme.neon : EleshTheme.muted)
+                            .font(.system(size: 26))
+                            .foregroundStyle(canSend ? EleshTheme.neon : EleshTheme.muted.opacity(0.5))
                     }
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
                 .disabled(!canSend || client.isGenerating || client.isConnecting)
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(EleshTheme.bg2)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(EleshTheme.border))
         }
-        .padding(14)
-        .background(EleshTheme.bg2.opacity(0.95))
+        .frame(maxWidth: 740)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 24)
+        .padding(.top, 6)
+        .padding(.bottom, 16)
     }
 
     private var canSend: Bool {
@@ -332,34 +282,28 @@ struct ChatView: View {
     }
 }
 
-private struct StarterCard: View {
-    let tag: String
+private struct QuickChip: View {
     let title: String
-    let prompt: String
-    let accent: Color
-    let onTap: (String) -> Void
-
+    let action: () -> Void
     @State private var hovered = false
+
+    init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
 
     var body: some View {
         Button {
-            onTap(prompt)
+            action()
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(tag)
-                    .font(.caption2.monospaced().bold())
-                    .foregroundStyle(accent)
-                Text(title)
-                    .font(.headline.monospaced())
-                    .foregroundStyle(EleshTheme.text)
-                Text(prompt)
-                    .font(.caption)
-                    .foregroundStyle(EleshTheme.muted)
-                    .lineLimit(2)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .eleshCard(hovered: hovered, accent: accent)
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(hovered ? EleshTheme.neon : EleshTheme.text.opacity(0.85))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(EleshTheme.bg2)
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(hovered ? EleshTheme.neon.opacity(0.5) : EleshTheme.border))
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
@@ -377,25 +321,21 @@ struct MessageBubble: View {
 
     var body: some View {
         HStack {
-            if message.role == .user { Spacer(minLength: 90) }
+            if message.role == .user { Spacer(minLength: 100) }
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 if let img = message.imagePath {
-                    HStack(spacing: 6) {
-                        Image(systemName: "photo")
-                            .foregroundStyle(EleshTheme.neon)
-                        Text((img as NSString).lastPathComponent)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(EleshTheme.muted)
-                    }
+                    Label((img as NSString).lastPathComponent, systemImage: "photo")
+                        .font(.caption)
+                        .foregroundStyle(EleshTheme.muted)
                 }
 
                 if message.text.isEmpty && message.isStreaming {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small).tint(EleshTheme.neon)
-                        Text("Routing via harness…")
-                            .font(.caption.monospaced())
-                            .foregroundStyle(EleshTheme.neon)
+                        Text("Thinking…")
+                            .font(.caption)
+                            .foregroundStyle(EleshTheme.muted)
                     }
                 } else {
                     RichMessageContent(text: message.text, onRunCode: onRunCode)
@@ -404,29 +344,22 @@ struct MessageBubble: View {
                 if !message.toolCalls.isEmpty {
                     HStack(spacing: 6) {
                         ForEach(message.toolCalls, id: \.self) { tool in
-                            Label(tool, systemImage: "gearshape.2")
-                                .font(.caption2.monospaced().bold())
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(EleshTheme.blue.opacity(0.16))
-                                .foregroundStyle(EleshTheme.blue)
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                            Text("⚙ \(tool)")
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(EleshTheme.neonDim)
                         }
                     }
+                    .padding(.top, 2)
                 }
 
                 if message.role == .assistant && !message.isStreaming {
                     HStack(spacing: 10) {
                         if let prov = message.provider {
-                            Text("\(prov)/\(message.model ?? "")")
-                                .foregroundStyle(EleshTheme.neonDim)
+                            Text("\(prov) · \(message.model ?? "")")
+                                .foregroundStyle(EleshTheme.muted)
                         }
                         if let ms = message.latencyMs {
                             Text("· \(Int(ms))ms")
-                                .foregroundStyle(EleshTheme.muted)
-                        }
-                        if let inT = message.inputTokens, let outT = message.outputTokens, (inT + outT) > 0 {
-                            Text("· \(inT + outT) tok")
                                 .foregroundStyle(EleshTheme.muted)
                         }
                         Spacer()
@@ -442,7 +375,7 @@ struct MessageBubble: View {
                                 }
                             } label: {
                                 Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                                    .font(.caption2.monospaced())
+                                    .font(.caption2)
                                     .foregroundStyle(copied ? EleshTheme.neon : EleshTheme.muted)
                             }
                             .buttonStyle(.plain)
@@ -452,48 +385,24 @@ struct MessageBubble: View {
                                     onRegenerate()
                                 } label: {
                                     Label("Retry", systemImage: "arrow.clockwise")
-                                        .font(.caption2.monospaced())
+                                        .font(.caption2)
                                         .foregroundStyle(EleshTheme.muted)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                     }
-                    .font(.caption2.monospaced())
+                    .font(.caption2)
+                    .padding(.top, 2)
                 }
             }
-            .padding(14)
-            .background(bubbleBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(borderColor, lineWidth: 1)
-            )
+            .padding(.horizontal, message.role == .user ? 14 : 4)
+            .padding(.vertical, message.role == .user ? 10 : 4)
+            .background(message.role == .user ? EleshTheme.bg3 : (message.role == .error ? EleshTheme.danger.opacity(0.12) : Color.clear))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
             .onHover { hovered = $0 }
 
-            if message.role != .user { Spacer(minLength: 48) }
-        }
-    }
-
-    private var bubbleBackground: Color {
-        switch message.role {
-        case .user:
-            return EleshTheme.bg3
-        case .assistant:
-            return EleshTheme.bg2
-        case .error:
-            return EleshTheme.danger.opacity(0.12)
-        }
-    }
-
-    private var borderColor: Color {
-        switch message.role {
-        case .user:
-            return EleshTheme.neon.opacity(0.35)
-        case .assistant:
-            return hovered ? EleshTheme.neon.opacity(0.45) : EleshTheme.border
-        case .error:
-            return EleshTheme.danger.opacity(0.55)
+            if message.role != .user { Spacer(minLength: 40) }
         }
     }
 }
@@ -579,16 +488,16 @@ private struct CodeBlockCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(lang.isEmpty ? "code" : lang)
-                    .font(.caption2.monospaced().bold())
-                    .foregroundStyle(EleshTheme.neon)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(EleshTheme.muted)
                 Spacer()
                 if lang.lowercased().contains("py") || lang.isEmpty {
                     Button {
                         onRunCode(code)
                     } label: {
                         Label("Run", systemImage: "play.fill")
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(EleshTheme.blue)
+                            .font(.caption2)
+                            .foregroundStyle(EleshTheme.neon)
                     }
                     .buttonStyle(.plain)
                 }
@@ -602,7 +511,7 @@ private struct CodeBlockCard: View {
                     }
                 } label: {
                     Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .font(.caption2.monospaced())
+                        .font(.caption2)
                         .foregroundStyle(copied ? EleshTheme.neon : EleshTheme.muted)
                 }
                 .buttonStyle(.plain)
@@ -618,7 +527,7 @@ private struct CodeBlockCard: View {
                     .textSelection(.enabled)
                     .padding(10)
             }
-            .background(EleshTheme.bg)
+            .background(EleshTheme.bg2)
         }
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(EleshTheme.border))
