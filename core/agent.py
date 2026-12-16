@@ -315,7 +315,11 @@ class Agent:
             model=active_model,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
-            store_in_vector=True,
+            store_in_vector=False,
+        )
+        self._vector.store_turn_async("user", user_input)
+        self._vector.store_turn_async(
+            "assistant", final_reply, provider=active_provider, model=active_model
         )
 
         return TurnResult(
@@ -396,7 +400,11 @@ class Agent:
             assistant_reply=result.text,
             provider=result.provider,
             model=result.model,
-            store_in_vector=True,
+            store_in_vector=False,
+        )
+        self._vector.store_turn_async("user", f"[image] {user_input}")
+        self._vector.store_turn_async(
+            "assistant", result.text, provider=result.provider, model=result.model
         )
 
         return TurnResult(

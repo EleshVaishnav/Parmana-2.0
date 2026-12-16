@@ -470,6 +470,7 @@ private struct RichMessageContent: View {
                         .textSelection(.enabled)
                         .foregroundStyle(EleshTheme.text)
                         .font(.body)
+                        .fixedSize(horizontal: false, vertical: true)
                 case .code(_, let lang, let code):
                     CodeBlockCard(lang: lang, code: code, onRunCode: onRunCode)
                 }

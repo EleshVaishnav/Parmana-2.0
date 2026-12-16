@@ -9,6 +9,8 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import queue
+import threading
 import time
 from dataclasses import dataclass
 from typing import Optional
@@ -43,7 +45,7 @@ class VectorMemory:
         forget()  → delete by doc_id or metadata filter
     """
 
-    def __init__(self, config_path: str = "config.yaml"):
+    def __init__(self, config_path: str = "config.yaml", eager: bool = False):
         cfg = load_config(config_path)
 
         mem_cfg = cfg.get("memory", {}).get("vector", {})
@@ -64,11 +66,43 @@ class VectorMemory:
         self._client = None
         self._collection = None
         self._embedder = None
+        self._init_lock = threading.RLock()
+        self._ready_event = threading.Event()
+        self._write_queue: queue.Queue = queue.Queue()
+        self._writer_started = False
 
         if self._enabled:
+            if eager:
+                self._warmup()
+            else:
+                threading.Thread(
+                    target=self._warmup,
+                    name="parmana-vector-warmup",
+                    daemon=True,
+                ).start()
+        else:
+            self._ready_event.set()
+
+    # ── Init ──────────────────────────────────────────────────────────────────
+
+    @property
+    def is_ready(self) -> bool:
+        return (
+            self._enabled
+            and self._collection is not None
+            and self._embedder is not None
+        )
+
+    def _warmup(self) -> None:
+        with self._init_lock:
+            if not self._enabled or self.is_ready:
+                self._ready_event.set()
+                return
             try:
                 self._init_chroma()
                 self._init_embedder()
+                # Pre-warm torch/tokenizer kernels off the main path so first query/write is fast
+                self._embed(["warmup"])
             except ImportError as e:
                 logger.warning(
                     f"Vector memory disabled (missing optional package: {e}). "
@@ -78,8 +112,46 @@ class VectorMemory:
                 self._client = None
                 self._collection = None
                 self._embedder = None
+            except Exception as e:
+                logger.warning(f"Vector memory warmup failed: {e}")
+                self._enabled = False
+            finally:
+                self._ready_event.set()
 
-    # ── Init ──────────────────────────────────────────────────────────────────
+    def _ensure_ready(self) -> bool:
+        if not self._enabled:
+            return False
+        if not self._ready_event.is_set():
+            self._ready_event.wait()
+        if not self.is_ready and self._enabled:
+            self._warmup()
+        return self.is_ready
+
+    def _ensure_writer(self) -> None:
+        if self._writer_started:
+            return
+        with self._init_lock:
+            if self._writer_started:
+                return
+            self._writer_started = True
+            threading.Thread(
+                target=self._writer_loop,
+                name="parmana-vector-writer",
+                daemon=True,
+            ).start()
+
+    def _writer_loop(self) -> None:
+        while True:
+            item = self._write_queue.get()
+            try:
+                if item is None:
+                    break
+                text, role, provider, model = item
+                self.store_turn(role=role, content=text, provider=provider, model=model)
+            except Exception as e:
+                logger.debug(f"Background vector write skipped: {e}")
+            finally:
+                self._write_queue.task_done()
 
     def _init_chroma(self) -> None:
         import chromadb
@@ -100,9 +172,17 @@ class VectorMemory:
         )
 
     def _init_embedder(self) -> None:
+        os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+        os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
         from sentence_transformers import SentenceTransformer
 
-        self._embedder = SentenceTransformer(self._embedding_model_name)
+        try:
+            self._embedder = SentenceTransformer(
+                self._embedding_model_name,
+                local_files_only=True,
+            )
+        except Exception:
+            self._embedder = SentenceTransformer(self._embedding_model_name)
         logger.debug(f"Embedder loaded: {self._embedding_model_name}")
 
     # ── Chunking ──────────────────────────────────────────────────────────────
@@ -147,10 +227,10 @@ class VectorMemory:
 
         Returns list of stored doc IDs.
         """
-        if not self._enabled:
+        if not text or not text.strip():
             return []
 
-        if not text or not text.strip():
+        if not self._ensure_ready():
             return []
 
         meta_base = {
@@ -194,6 +274,27 @@ class VectorMemory:
             meta["model"] = model
         return self.store(content, source=role, metadata=meta)
 
+    def store_turn_async(
+        self,
+        role: str,
+        content: str,
+        provider: Optional[str] = None,
+        model: Optional[str] = None,
+    ) -> None:
+        """Queue a turn to be stored without blocking the caller."""
+        if not self._enabled or not content or not content.strip():
+            return
+        self._ensure_writer()
+        self._write_queue.put((content, role, provider, model))
+
+    def flush(self, timeout: float = 5.0) -> None:
+        """Wait for queued async writes (useful in tests or shutdown)."""
+        if not self._writer_started:
+            return
+        deadline = time.monotonic() + timeout
+        while not self._write_queue.empty() and time.monotonic() < deadline:
+            time.sleep(0.01)
+
     # ── Read ──────────────────────────────────────────────────────────────────
 
     def search(
@@ -202,11 +303,22 @@ class VectorMemory:
         top_k: Optional[int] = None,
         score_threshold: Optional[float] = None,
         filter_source: Optional[str] = None,
+        wait: bool = False,
     ) -> list[MemoryResult]:
         """
         Semantic search. Returns results above score_threshold, best first.
         """
         if not self._enabled or not query.strip():
+            return []
+
+        if wait:
+            if not self._ensure_ready():
+                return []
+        elif not self.is_ready:
+            return []
+
+        doc_count = self._collection.count()
+        if doc_count == 0:
             return []
 
         k = top_k or self._top_k
@@ -219,7 +331,7 @@ class VectorMemory:
         try:
             results = self._collection.query(
                 query_embeddings=[query_emb],
-                n_results=min(k, max(1, self._collection.count())),
+                n_results=min(k, doc_count),
                 where=where,
                 include=["documents", "metadatas", "distances"],
             )
@@ -257,12 +369,15 @@ class VectorMemory:
         query: str,
         top_k: Optional[int] = None,
         score_threshold: Optional[float] = None,
+        wait: bool = False,
     ) -> str:
         """
         Search and format results as a string ready for prompt injection.
         Returns empty string if nothing relevant found.
         """
-        results = self.search(query, top_k=top_k, score_threshold=score_threshold)
+        results = self.search(
+            query, top_k=top_k, score_threshold=score_threshold, wait=wait
+        )
         if not results:
             return ""
 
@@ -277,24 +392,25 @@ class VectorMemory:
 
     def forget(self, doc_ids: list[str]) -> None:
         """Delete specific documents by ID."""
-        if not self._enabled or not doc_ids:
+        if not doc_ids or not self._ensure_ready():
             return
         self._collection.delete(ids=doc_ids)
         logger.debug(f"Deleted {len(doc_ids)} doc(s) from vector memory")
 
     def forget_by_source(self, source: str) -> None:
         """Delete all documents from a given source (e.g. 'user', 'tool')."""
-        if not self._enabled:
+        if not self._ensure_ready():
             return
         self._collection.delete(where={"source": source})
         logger.debug(f"Deleted all docs with source='{source}'")
 
     def clear_all(self) -> None:
         """Nuke the entire collection. Irreversible."""
-        if not self._enabled:
+        if not self._ensure_ready():
             return
-        self._client.delete_collection(self._collection_name)
-        self._init_chroma()
+        with self._init_lock:
+            self._client.delete_collection(self._collection_name)
+            self._init_chroma()
         logger.warning("Vector memory cleared entirely.")
 
     # ── Introspection ─────────────────────────────────────────────────────────

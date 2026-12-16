@@ -2,6 +2,37 @@ import AppKit
 import Foundation
 import Observation
 
+private final class StdoutLineFramer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var buffer = Data()
+
+    func push(_ data: Data, dispatch: @escaping @Sendable ([Data]) -> Void) {
+        lock.lock()
+        buffer.append(data)
+        var lines: [Data] = []
+        while let newline = buffer.firstIndex(of: 0x0A) {
+            let line = Data(buffer[buffer.startIndex..<newline])
+            let next = buffer.index(after: newline)
+            buffer = next < buffer.endIndex ? Data(buffer[next...]) : Data()
+            if !line.isEmpty {
+                lines.append(line)
+            }
+        }
+        if !lines.isEmpty {
+            DispatchQueue.main.async {
+                dispatch(lines)
+            }
+        }
+        lock.unlock()
+    }
+
+    func reset() {
+        lock.lock()
+        buffer.removeAll(keepingCapacity: false)
+        lock.unlock()
+    }
+}
+
 @MainActor
 @Observable
 final class HarnessClient {
@@ -28,7 +59,7 @@ final class HarnessClient {
     private var stdinHandle: FileHandle?
     private var stdoutPipe: Pipe?
     private var stderrPipe: Pipe?
-    private var lineBuffer = Data()
+    private let stdoutFramer = StdoutLineFramer()
     private var nextRequestId = 1
     private var activeChatMessageId: UUID?
     private var activeChatRequestId: Int?
@@ -143,7 +174,7 @@ final class HarnessClient {
 
     private func launchBridge(pythonPath: String) {
         isConnecting = true
-        lineBuffer.removeAll()
+        stdoutFramer.reset()
 
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: pythonPath)
@@ -163,16 +194,18 @@ final class HarnessClient {
         proc.standardOutput = outPipe
         proc.standardError = errPipe
 
-        outPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+        outPipe.fileHandleForReading.readabilityHandler = { [weak self, framer = stdoutFramer] handle in
             let data = handle.availableData
             if data.isEmpty {
-                Task { @MainActor in
+                DispatchQueue.main.async {
                     self?.isConnecting = false
                 }
                 return
             }
-            Task { @MainActor in
-                self?.consumeStdoutData(data)
+            framer.push(data) { lines in
+                MainActor.assumeIsolated {
+                    self?.consumeStdoutLines(lines)
+                }
             }
         }
 
@@ -205,11 +238,8 @@ final class HarnessClient {
         }
     }
 
-    private func consumeStdoutData(_ data: Data) {
-        lineBuffer.append(data)
-        while let newlineRange = lineBuffer.firstRange(of: Data([0x0A])) {
-            let lineData = lineBuffer.subdata(in: lineBuffer.startIndex..<newlineRange.lowerBound)
-            lineBuffer.removeSubrange(lineBuffer.startIndex...newlineRange.lowerBound)
+    private func consumeStdoutLines(_ lines: [Data]) {
+        for lineData in lines {
             guard !lineData.isEmpty,
                   let json = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any] else {
                 continue
@@ -249,6 +279,11 @@ final class HarnessClient {
             }
 
         case "token":
+            if let reqId = json["id"] as? Int,
+               let activeReqId = activeChatRequestId,
+               reqId != activeReqId {
+                return
+            }
             let delta = json["delta"] as? String ?? ""
             if let msgId = activeChatMessageId,
                let idx = messages.firstIndex(where: { $0.id == msgId }) {
@@ -256,6 +291,11 @@ final class HarnessClient {
             }
 
         case "done":
+            if let reqId = json["id"] as? Int,
+               let activeReqId = activeChatRequestId,
+               reqId != activeReqId {
+                return
+            }
             isGenerating = false
             let reply = json["reply"] as? String ?? ""
             let provider = json["provider"] as? String
@@ -272,7 +312,9 @@ final class HarnessClient {
 
             if let msgId = activeChatMessageId,
                let idx = messages.firstIndex(where: { $0.id == msgId }) {
-                messages[idx].text = reply
+                if !reply.isEmpty {
+                    messages[idx].text = reply
+                }
                 messages[idx].provider = provider
                 messages[idx].model = model
                 messages[idx].toolCalls = tools
