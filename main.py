@@ -467,6 +467,17 @@ def setup(
     run_setup_wizard(env_path=env_file, console=console)
 
 
+@app.command()
+def bridge(
+    config: str = typer.Option("config.yaml", "--config", "-c"),
+    env_file: str = typer.Option(".env", "--env", help="Path to .env file."),
+):
+    """Run JSON-lines stdin/stdout bridge for the macOS SwiftUI app."""
+    from core.mac_bridge import run_bridge_loop
+
+    asyncio.run(run_bridge_loop(config_path=config, env_path=env_file))
+
+
 @app.callback(invoke_without_command=True)
 def default_main(
     ctx: typer.Context,

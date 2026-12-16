@@ -1,0 +1,379 @@
+import AppKit
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class HarnessClient {
+    var status = HarnessStatus()
+    var messages: [ChatMessage] = []
+    var benchRows: [BenchRow] = []
+
+    var isConnecting = false
+    var isBootstrapping = false
+    var isGenerating = false
+    var isBenchmarking = false
+    var showSetupSheet = false
+    var connectionError: String?
+    var repoPath: String
+
+    private var process: Process?
+    private var stdinHandle: FileHandle?
+    private var stdoutPipe: Pipe?
+    private var stderrPipe: Pipe?
+    private var lineBuffer = Data()
+    private var nextRequestId = 1
+    private var activeChatMessageId: UUID?
+    private var activeChatRequestId: Int?
+    private var statusMessageBanner: String?
+
+    init() {
+        self.repoPath = HarnessClient.resolveInitialRepoPath()
+    }
+
+    static func resolveInitialRepoPath() -> String {
+        if let saved = UserDefaults.standard.string(forKey: "ParmanaRepoPath"),
+           FileManager.default.fileExists(atPath: (saved as NSString).appendingPathComponent("main.py")) {
+            return saved
+        }
+        if let bundled = Bundle.main.object(forInfoDictionaryKey: "ParmanaRepoPath") as? String,
+           FileManager.default.fileExists(atPath: (bundled as NSString).appendingPathComponent("main.py")) {
+            return bundled
+        }
+        let homeDefault = (NSHomeDirectory() as NSString).appendingPathComponent("Parmana-2.0")
+        return homeDefault
+    }
+
+    func chooseRepoFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "Select Parmana-2.0 Repository Folder"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            repoPath = url.path
+            UserDefaults.standard.set(repoPath, forKey: "ParmanaRepoPath")
+            restart()
+        }
+    }
+
+    func start() {
+        guard process == nil else { return }
+        connectionError = nil
+
+        let mainPy = (repoPath as NSString).appendingPathComponent("main.py")
+        guard FileManager.default.fileExists(atPath: mainPy) else {
+            connectionError = "Parmana-2.0 not found at \(repoPath). Select the folder in Settings."
+            return
+        }
+
+        let venvPython = (repoPath as NSString).appendingPathComponent(".venv/bin/python")
+        if !FileManager.default.isExecutableFile(atPath: venvPython) {
+            bootstrapAndStart()
+            return
+        }
+
+        launchBridge(pythonPath: venvPython)
+    }
+
+    func restart() {
+        stop()
+        start()
+    }
+
+    func stop() {
+        stdoutPipe?.fileHandleForReading.readabilityHandler = nil
+        stderrPipe?.fileHandleForReading.readabilityHandler = nil
+        stdinHandle = nil
+        if let proc = process, proc.isRunning {
+            proc.terminate()
+        }
+        process = nil
+        stdoutPipe = nil
+        stderrPipe = nil
+        isConnecting = false
+        isGenerating = false
+    }
+
+    private func bootstrapAndStart() {
+        isBootstrapping = true
+        connectionError = nil
+        let installScript = (repoPath as NSString).appendingPathComponent("install.sh")
+        let repo = repoPath
+
+        Task.detached {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/bin/bash")
+            proc.arguments = [installScript]
+            proc.currentDirectoryURL = URL(fileURLWithPath: repo)
+            var env = ProcessInfo.processInfo.environment
+            env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+            proc.environment = env
+
+            let errPipe = Pipe()
+            proc.standardError = errPipe
+
+            do {
+                try proc.run()
+                proc.waitUntilExit()
+                let exitCode = proc.terminationStatus
+                let errText = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                await MainActor.run {
+                    self.isBootstrapping = false
+                    if exitCode == 0 {
+                        let venvPy = (repo as NSString).appendingPathComponent(".venv/bin/python")
+                        self.launchBridge(pythonPath: venvPy)
+                    } else {
+                        self.connectionError = "Installer failed (exit \(exitCode)): \(errText.trimmingCharacters(in: .whitespacesAndNewlines))"
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    self.isBootstrapping = false
+                    self.connectionError = "Failed to run install.sh: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    private func launchBridge(pythonPath: String) {
+        isConnecting = true
+        lineBuffer.removeAll()
+
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: pythonPath)
+        proc.arguments = ["-W", "ignore", "main.py", "bridge"]
+        proc.currentDirectoryURL = URL(fileURLWithPath: repoPath)
+
+        var env = ProcessInfo.processInfo.environment
+        env["PYTHONUNBUFFERED"] = "1"
+        env["LOG_LEVEL"] = "ERROR"
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+        proc.environment = env
+
+        let inPipe = Pipe()
+        let outPipe = Pipe()
+        let errPipe = Pipe()
+        proc.standardInput = inPipe
+        proc.standardOutput = outPipe
+        proc.standardError = errPipe
+
+        outPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            if data.isEmpty {
+                Task { @MainActor in
+                    self?.isConnecting = false
+                }
+                return
+            }
+            Task { @MainActor in
+                self?.consumeStdoutData(data)
+            }
+        }
+
+        proc.terminationHandler = { [weak self] terminated in
+            Task { @MainActor in
+                guard let self else { return }
+                self.stdoutPipe?.fileHandleForReading.readabilityHandler = nil
+                self.process = nil
+                self.isConnecting = false
+                self.isGenerating = false
+                if terminated.terminationStatus != 0 && self.connectionError == nil {
+                    let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                    let errText = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    if !errText.isEmpty {
+                        self.connectionError = errText
+                    }
+                }
+            }
+        }
+
+        do {
+            try proc.run()
+            self.process = proc
+            self.stdinHandle = inPipe.fileHandleForWriting
+            self.stdoutPipe = outPipe
+            self.stderrPipe = errPipe
+        } catch {
+            self.isConnecting = false
+            self.connectionError = "Could not start Parmana bridge: \(error.localizedDescription)"
+        }
+    }
+
+    private func consumeStdoutData(_ data: Data) {
+        lineBuffer.append(data)
+        while let newlineRange = lineBuffer.firstRange(of: Data([0x0A])) {
+            let lineData = lineBuffer.subdata(in: lineBuffer.startIndex..<newlineRange.lowerBound)
+            lineBuffer.removeSubrange(lineBuffer.startIndex...newlineRange.lowerBound)
+            guard !lineData.isEmpty,
+                  let json = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any] else {
+                continue
+            }
+            handleBridgeEvent(json)
+        }
+    }
+
+    private func handleBridgeEvent(_ json: [String: Any]) {
+        let event = json["event"] as? String ?? ""
+        switch event {
+        case "status":
+            isConnecting = false
+            status.provider = json["provider"] as? String ?? status.provider
+            status.model = json["model"] as? String ?? status.model
+            status.providersLoaded = json["providers_loaded"] as? [String] ?? []
+            status.routing = json["routing"] as? [String: String] ?? [:]
+            status.skills = json["skills"] as? [String] ?? []
+            status.sessionTurns = json["session_turns"] as? Int ?? 0
+            status.vectorChunks = json["vector_chunks"] as? Int ?? 0
+            status.stream = json["stream"] as? Bool ?? true
+            status.envConfigured = json["env_configured"] as? Bool ?? true
+            if let specs = json["provider_specs"] as? [[String: Any]] {
+                status.providerSpecs = specs.compactMap { item in
+                    guard let id = item["id"] as? String else { return nil }
+                    return ProviderSpec(
+                        id: id,
+                        label: item["label"] as? String ?? id,
+                        envVar: item["env_var"] as? String ?? "",
+                        hint: item["hint"] as? String ?? "",
+                        configured: item["configured"] as? Bool ?? false
+                    )
+                }
+            }
+            if !status.envConfigured && messages.isEmpty {
+                showSetupSheet = true
+            }
+
+        case "token":
+            let delta = json["delta"] as? String ?? ""
+            if let msgId = activeChatMessageId,
+               let idx = messages.firstIndex(where: { $0.id == msgId }) {
+                messages[idx].text += delta
+            }
+
+        case "done":
+            isGenerating = false
+            let reply = json["reply"] as? String ?? ""
+            let provider = json["provider"] as? String
+            let model = json["model"] as? String
+            let tools = json["tool_calls"] as? [String] ?? []
+            let latency = json["latency_ms"] as? Double
+            let inTok = json["input_tokens"] as? Int
+            let outTok = json["output_tokens"] as? Int
+
+            if let msgId = activeChatMessageId,
+               let idx = messages.firstIndex(where: { $0.id == msgId }) {
+                messages[idx].text = reply
+                messages[idx].provider = provider
+                messages[idx].model = model
+                messages[idx].toolCalls = tools
+                messages[idx].latencyMs = latency
+                messages[idx].inputTokens = inTok
+                messages[idx].outputTokens = outTok
+                messages[idx].isStreaming = false
+            }
+            activeChatMessageId = nil
+            activeChatRequestId = nil
+            sendCommand(["cmd": "status"])
+
+        case "bench":
+            isBenchmarking = false
+            if let rows = json["rows"] as? [[String: Any]] {
+                benchRows = rows.map { r in
+                    BenchRow(
+                        provider: r["provider"] as? String ?? "-",
+                        model: r["model"] as? String ?? "-",
+                        latencyMs: r["latency_ms"] as? Double ?? 0,
+                        tokens: r["tokens"] as? String ?? "-",
+                        status: r["status"] as? String ?? "-"
+                    )
+                }
+            }
+
+        case "error":
+            let errMsg = json["error"] as? String ?? "Unknown error"
+            isGenerating = false
+            isBenchmarking = false
+            if let msgId = activeChatMessageId,
+               let idx = messages.firstIndex(where: { $0.id == msgId }) {
+                messages[idx] = ChatMessage(id: msgId, role: .error, text: errMsg)
+            } else {
+                messages.append(ChatMessage(role: .error, text: errMsg))
+            }
+            activeChatMessageId = nil
+            activeChatRequestId = nil
+
+        default:
+            break
+        }
+    }
+
+    @discardableResult
+    private func sendCommand(_ payload: [String: Any]) -> Int {
+        let reqId = nextRequestId
+        nextRequestId += 1
+        var dict = payload
+        dict["id"] = reqId
+        guard let handle = stdinHandle,
+              let data = try? JSONSerialization.data(withJSONObject: dict),
+              let line = String(data: data, encoding: .utf8) else {
+            return reqId
+        }
+        if let outData = (line + "\n").data(using: .utf8) {
+            try? handle.write(contentsOf: outData)
+        }
+        return reqId
+    }
+
+    func sendMessage(_ text: String, imagePath: String? = nil) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (!trimmed.isEmpty || imagePath != nil), !isGenerating else { return }
+
+        messages.append(ChatMessage(role: .user, text: trimmed.isEmpty ? "Analyze attached image" : trimmed, imagePath: imagePath))
+        let placeholder = ChatMessage(role: .assistant, text: "", isStreaming: true)
+        messages.append(placeholder)
+        activeChatMessageId = placeholder.id
+        isGenerating = true
+
+        var cmd: [String: Any] = ["cmd": "chat", "message": trimmed]
+        if let imagePath {
+            cmd["image"] = imagePath
+        }
+        activeChatRequestId = sendCommand(cmd)
+    }
+
+    func setProvider(_ provider: String, model: String? = nil) {
+        var cmd: [String: Any] = ["cmd": "set_provider", "provider": provider]
+        if let model, !model.isEmpty {
+            cmd["model"] = model
+        }
+        sendCommand(cmd)
+    }
+
+    func setTask(_ task: String) {
+        sendCommand(["cmd": "set_task", "task": task])
+    }
+
+    func saveSettings(defaultProvider: String, keys: [String: String], stream: Bool) {
+        sendCommand([
+            "cmd": "save_settings",
+            "default_provider": defaultProvider,
+            "keys": keys,
+            "stream": stream,
+        ])
+    }
+
+    func clearSession() {
+        messages.removeAll()
+        sendCommand(["cmd": "clear_session"])
+    }
+
+    func resetMemory() {
+        messages.removeAll()
+        sendCommand(["cmd": "reset_memory"])
+    }
+
+    func runBench(sim: Bool) {
+        isBenchmarking = true
+        sendCommand(["cmd": "bench", "sim": sim])
+    }
+}

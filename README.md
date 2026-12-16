@@ -48,6 +48,9 @@ python main.py whatsapp
 # Offline-ready AI Harness showcase & provider benchmark
 python main.py demo
 python main.py bench --sim
+
+# Native macOS SwiftUI App (builds & installs ~/Applications/Parmana.app)
+./ParmanaMac/build_app.sh && open ~/Applications/Parmana.app
 ```
 
 ---

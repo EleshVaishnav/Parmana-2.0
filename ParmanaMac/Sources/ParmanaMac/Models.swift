@@ -1,0 +1,77 @@
+import Foundation
+
+enum MessageRole: String, Sendable {
+    case user
+    case assistant
+    case error
+}
+
+struct ChatMessage: Identifiable, Sendable {
+    let id: UUID
+    let role: MessageRole
+    var text: String
+    var provider: String?
+    var model: String?
+    var toolCalls: [String]
+    var latencyMs: Double?
+    var inputTokens: Int?
+    var outputTokens: Int?
+    var imagePath: String?
+    var isStreaming: Bool
+
+    init(
+        id: UUID = UUID(),
+        role: MessageRole,
+        text: String,
+        provider: String? = nil,
+        model: String? = nil,
+        toolCalls: [String] = [],
+        latencyMs: Double? = nil,
+        inputTokens: Int? = nil,
+        outputTokens: Int? = nil,
+        imagePath: String? = nil,
+        isStreaming: Bool = false
+    ) {
+        self.id = id
+        self.role = role
+        self.text = text
+        self.provider = provider
+        self.model = model
+        self.toolCalls = toolCalls
+        self.latencyMs = latencyMs
+        self.inputTokens = inputTokens
+        self.outputTokens = outputTokens
+        self.imagePath = imagePath
+        self.isStreaming = isStreaming
+    }
+}
+
+struct ProviderSpec: Identifiable, Sendable, Hashable {
+    let id: String
+    let label: String
+    let envVar: String
+    let hint: String
+    var configured: Bool
+}
+
+struct BenchRow: Identifiable, Sendable {
+    let id = UUID()
+    let provider: String
+    let model: String
+    let latencyMs: Double
+    let tokens: String
+    let status: String
+}
+
+struct HarnessStatus: Sendable {
+    var provider: String = "gemini"
+    var model: String = ""
+    var providersLoaded: [String] = []
+    var routing: [String: String] = [:]
+    var skills: [String] = []
+    var sessionTurns: Int = 0
+    var vectorChunks: Int = 0
+    var stream: Bool = true
+    var envConfigured: Bool = true
+    var providerSpecs: [ProviderSpec] = []
+}
