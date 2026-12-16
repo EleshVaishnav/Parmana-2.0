@@ -18,6 +18,7 @@ import yaml
 
 from core.config_loader import load_config
 from core.prompt_manager import PromptManager
+from core.verifier import ConsensusVerifier, ProofReceipt
 from LLM_Gateway.provider_router import Message, ProviderResponse, ProviderRouter
 from Memory.session_memory import SessionMemory
 from Memory.vector_memory import VectorMemory
@@ -36,6 +37,9 @@ class TurnResult:
     model: str
     tool_calls: list[dict] = field(default_factory=list)
     tool_results: list[dict] = field(default_factory=list)
+    proofs: list[dict] = field(default_factory=list)
+    verified: bool = False
+    agreement_score: Optional[float] = None
     input_tokens: int = 0
     output_tokens: int = 0
     latency_ms: float = 0.0
@@ -180,6 +184,7 @@ class Agent:
         )
         self._vision   = VisionHandler()
         self._registry = registry or default_registry
+        self._verifier = ConsensusVerifier(self._router, self._registry)
 
         logger.info(
             f"Agent initialized | provider={self._default_provider} "
@@ -198,6 +203,7 @@ class Agent:
         image: Optional[Union[str, bytes]] = None,
         on_token: Optional[Callable[[str], None]] = None,
         on_tool: Optional[Callable[[str, str, Optional[bool]], None]] = None,
+        verify: bool = False,
     ) -> TurnResult:
         """
         Process one user turn end-to-end.
@@ -245,9 +251,47 @@ class Agent:
 
         all_tool_calls: list[dict] = []
         all_tool_results: list[dict] = []
+        proofs: list[dict] = []
         input_tokens = 0
         output_tokens = 0
         final_reply = ""
+
+        if verify and not image:
+            if on_tool:
+                on_tool("start", "pramana_verify", None)
+            vres = await self._verifier.verify(
+                user_input=user_input,
+                messages=messages,
+                primary_provider=active_provider,
+                primary_model=active_model,
+            )
+            if on_tool:
+                on_tool("end", "pramana_verify", True)
+            if on_token and should_stream:
+                on_token(vres.reply)
+            self._prompt.commit(
+                user_input=user_input,
+                assistant_reply=vres.reply,
+                provider=vres.provider,
+                model=vres.model,
+                input_tokens=vres.input_tokens,
+                output_tokens=vres.output_tokens,
+                store_in_vector=False,
+            )
+            self._vector.store_turn_async("user", user_input)
+            self._vector.store_turn_async("assistant", vres.reply, provider=vres.provider, model=vres.model)
+            return TurnResult(
+                reply=vres.reply,
+                provider=vres.provider,
+                model=vres.model,
+                proofs=[r.to_dict() for r in vres.receipts],
+                verified=True,
+                agreement_score=vres.agreement_score,
+                input_tokens=vres.input_tokens,
+                output_tokens=vres.output_tokens,
+                latency_ms=vres.latency_ms,
+                was_streamed=bool(on_token and should_stream),
+            )
 
         # ── Multi-turn tool loop ───────────────────────────────────────────────
         for round_num in range(self._max_tool_rounds + 1):
@@ -300,6 +344,15 @@ class Agent:
                     "success": result.success,
                     "latency_ms": result.latency_ms,
                 })
+                proofs.append(
+                    ProofReceipt(
+                        kind="tool",
+                        label=call["tool"],
+                        verified=result.success,
+                        latency_ms=result.latency_ms,
+                        detail=result.as_text()[:180],
+                    ).to_dict()
+                )
                 tool_results_text_parts.append(
                     f"[Tool: {call['tool']}]\n{result.as_text()}"
                 )
@@ -335,6 +388,8 @@ class Agent:
             model=active_model,
             tool_calls=all_tool_calls,
             tool_results=all_tool_results,
+            proofs=proofs,
+            verified=bool(proofs and all(p.get("verified") for p in proofs)),
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             latency_ms=(time.monotonic() - t0) * 1000,

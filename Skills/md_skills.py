@@ -12,8 +12,10 @@ import logging
 import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
+import re
 from typing import Any, Optional
 
+import httpx
 import yaml
 
 from Skills.mac_actions import run_shell
@@ -170,6 +172,61 @@ def load_md_skills(
 
     logger.debug(f"Loaded {len(specs)} markdown skill(s) from {skills_dir}")
     return specs
+
+
+def _normalize_skill_url(source: str) -> str:
+    if source.startswith("https://github.com/") and "/blob/" in source:
+        return source.replace("https://github.com/", "https://raw.githubusercontent.com/").replace("/blob/", "/")
+    return source
+
+
+def install_md_skill(
+    source: str,
+    dest_root: Optional[Path] = None,
+    target_registry: Optional[SkillRegistry] = None,
+) -> MarkdownSkillSpec:
+    """Install a local or remote SKILL.md pack into ~/.parmana/skills and hot-reload it."""
+    src = (source or "").strip()
+    if not src:
+        raise ValueError("Skill source URL or path cannot be empty.")
+
+    if src.startswith(("http://", "https://")):
+        url = _normalize_skill_url(src)
+        resp = httpx.get(url, timeout=15.0, follow_redirects=True)
+        resp.raise_for_status()
+        raw = resp.text
+        fallback_name = Path(url.split("?")[0]).parent.name or Path(url.split("?")[0]).stem
+    else:
+        p = Path(src).expanduser().resolve()
+        if not p.exists() or not p.is_file():
+            raise FileNotFoundError(f"SKILL.md not found: {p}")
+        raw = p.read_text(encoding="utf-8")
+        fallback_name = p.parent.name if p.name.upper() == "SKILL.MD" else p.stem
+
+    meta, body = _split_frontmatter(raw)
+    if not raw.strip() or not body.strip():
+        raise ValueError("Invalid SKILL.md: empty content.")
+
+    raw_name = str(meta.get("name") or fallback_name or "custom-skill").strip()
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", raw_name).strip("-").lower() or "custom-skill"
+
+    root = dest_root or (Path.home() / ".parmana" / "skills")
+    skill_dir = root / slug
+    skill_dir.mkdir(parents=True, exist_ok=True)
+    target_file = skill_dir / "SKILL.md"
+    target_file.write_text(raw, encoding="utf-8")
+
+    loaded = load_md_skills(skills_dir=root, target_registry=target_registry)
+    norm_name = raw_name.replace("-", "_")
+    spec = next((s for s in loaded if s.name == norm_name or s.path == target_file), None)
+    if spec is None:
+        spec = MarkdownSkillSpec(
+            name=norm_name,
+            description=str(meta.get("description") or f"Installed skill {slug}"),
+            instructions=body,
+            path=target_file,
+        )
+    return spec
 
 
 LOADED_MD_SKILLS = load_md_skills()

@@ -195,6 +195,14 @@ async def _repl(
             console.print("[meta]system_prompt.txt reloaded.[/meta]")
             continue
 
+        verify_turn = False
+        if user_input.lower().startswith("/verify "):
+            verify_turn = True
+            user_input = user_input[8:].strip()
+            if not user_input:
+                console.print("[meta]Usage: /verify <question>[/meta]")
+                continue
+
         # ── Agent turn ────────────────────────────────────────────────────
         console.print()
 
@@ -207,8 +215,9 @@ async def _repl(
         try:
             result = await agent.run(
                 user_input=user_input,
-                stream=stream,
-                on_token=on_token if stream else None,
+                stream=stream and not verify_turn,
+                on_token=on_token if (stream and not verify_turn) else None,
+                verify=verify_turn,
             )
         except Exception as e:
             console.print(f"\n[error]Error: {e}[/error]")
@@ -216,9 +225,9 @@ async def _repl(
                 logger.exception(e)
             continue
 
-        # If non-streamed (or after tool-calling rounds), print final reply
-        if not stream or result.tool_calls:
-            if stream and result.tool_calls:
+        # If non-streamed (or after tool-calling/verify rounds), print final reply
+        if not stream or verify_turn or result.tool_calls:
+            if stream and result.tool_calls and not verify_turn:
                 console.print()
             try:
                 console.print(Markdown(result.reply))
@@ -226,6 +235,15 @@ async def _repl(
                 console.print(result.reply)
         else:
             console.print()
+
+        if getattr(result, "verified", False) and getattr(result, "proofs", None):
+            ok_cnt = sum(1 for p in result.proofs if p.get("verified"))
+            score_txt = (
+                f" · {int(result.agreement_score * 100)}% consensus"
+                if result.agreement_score is not None
+                else ""
+            )
+            console.print(f"[prompt]✓ Verified ({ok_cnt}/{len(result.proofs)} proofs{score_txt})[/prompt]")
 
         # Tool call summary
         if result.tool_calls:
@@ -756,6 +774,45 @@ def bench(
     """Benchmark latency, token usage, and status across multiple LLM providers."""
     agent = Agent(config_path=config)
     asyncio.run(_run_bench_suite(agent, prompt=prompt, providers=providers, sim=sim))
+
+
+@app.command()
+def verify(
+    message: str = typer.Argument(..., help="Prompt to cross-check across models & tools."),
+    config: str = typer.Option("config.yaml", "--config", "-c"),
+):
+    """Run multi-model Pramāṇa verification with proof receipts."""
+    agent = Agent(config_path=config)
+
+    async def _run() -> None:
+        res = await agent.run(user_input=message, stream=False, verify=True)
+        console.print(Markdown(res.reply))
+        ok_cnt = sum(1 for p in res.proofs if p.get("verified"))
+        console.print(f"[prompt]✓ Verified · {res.provider} · {ok_cnt}/{len(res.proofs)} proofs[/prompt]")
+
+    asyncio.run(_run())
+
+
+skill_app = typer.Typer(help="Manage Markdown SKILL.md packs.")
+app.add_typer(skill_app, name="skill")
+
+
+@skill_app.command("add")
+def skill_add(source: str = typer.Argument(..., help="Local SKILL.md path or GitHub/raw URL.")):
+    """Install a SKILL.md pack into ~/.parmana/skills/."""
+    from Skills.md_skills import install_md_skill
+
+    spec = install_md_skill(source)
+    console.print(f"[prompt]✓ Installed skill '{spec.name}' → {spec.path}[/prompt]")
+
+
+@skill_app.command("list")
+def skill_list():
+    """List loaded Markdown SKILL.md packs."""
+    from Skills.md_skills import discover_md_skills
+
+    for s in discover_md_skills():
+        console.print(f"[tool]{s.name}[/tool] — {s.description} [meta]({s.path})[/meta]")
 
 
 # ── Entry ─────────────────────────────────────────────────────────────────────

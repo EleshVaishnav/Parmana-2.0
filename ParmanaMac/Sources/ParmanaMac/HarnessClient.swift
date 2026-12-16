@@ -41,6 +41,9 @@ final class HarnessClient {
     var threads: [ChatThread] = []
     var activeThreadId: String?
     var activeToolName: String?
+    var verifyMode: Bool = false
+    var routines: [RoutineItem] = []
+    var exportedTracePath: String?
     var benchRows: [BenchRow] = []
 
     var isConnecting = false
@@ -270,6 +273,11 @@ final class HarnessClient {
             status.telegramConfigured = json["telegram_configured"] as? Bool ?? false
             status.telegramRunning = json["telegram_running"] as? Bool ?? false
             status.telegramAllowedIds = json["telegram_allowed_ids"] as? String ?? ""
+            if let rawRoutines = json["routines"] as? [[String: Any]] {
+                let parsed = parseRoutines(rawRoutines)
+                status.routines = parsed
+                routines = parsed
+            }
             if let specs = json["provider_specs"] as? [[String: Any]] {
                 status.providerSpecs = specs.compactMap { item in
                     guard let id = item["id"] as? String else { return nil }
@@ -315,6 +323,9 @@ final class HarnessClient {
                     provider: item["provider"] as? String,
                     model: item["model"] as? String,
                     toolCalls: item["tool_calls"] as? [String] ?? [],
+                    proofs: parseProofs(item["proofs"] as? [[String: Any]] ?? []),
+                    verified: item["verified"] as? Bool ?? false,
+                    agreementScore: item["agreement_score"] as? Double,
                     latencyMs: item["latency_ms"] as? Double,
                     inputTokens: item["input_tokens"] as? Int,
                     outputTokens: item["output_tokens"] as? Int,
@@ -369,6 +380,9 @@ final class HarnessClient {
             let provider = json["provider"] as? String
             let model = json["model"] as? String
             let tools = json["tool_calls"] as? [String] ?? []
+            let proofs = parseProofs(json["proofs"] as? [[String: Any]] ?? [])
+            let verified = json["verified"] as? Bool ?? false
+            let agreement = json["agreement_score"] as? Double
             let latency = json["latency_ms"] as? Double
             let inTok = json["input_tokens"] as? Int ?? 0
             let outTok = json["output_tokens"] as? Int ?? 0
@@ -386,6 +400,9 @@ final class HarnessClient {
                 messages[idx].provider = provider
                 messages[idx].model = model
                 messages[idx].toolCalls = tools
+                messages[idx].proofs = proofs
+                messages[idx].verified = verified
+                messages[idx].agreementScore = agreement
                 messages[idx].latencyMs = latency
                 messages[idx].inputTokens = inTok
                 messages[idx].outputTokens = outTok
@@ -394,6 +411,19 @@ final class HarnessClient {
             activeChatMessageId = nil
             activeChatRequestId = nil
             sendCommand(["cmd": "status"])
+
+        case "routines":
+            if let rawRoutines = json["routines"] as? [[String: Any]] {
+                let parsed = parseRoutines(rawRoutines)
+                status.routines = parsed
+                routines = parsed
+            }
+
+        case "routine_result":
+            sendCommand(["cmd": "list_routines"])
+
+        case "trace_exported":
+            exportedTracePath = json["path"] as? String
 
         case "skill_result":
             isRunningSkill = false
@@ -467,6 +497,9 @@ final class HarnessClient {
         isGenerating = true
 
         var cmd: [String: Any] = ["cmd": "chat", "message": trimmed]
+        if verifyMode {
+            cmd["verify"] = true
+        }
         if let imagePath {
             cmd["image"] = imagePath
         }
@@ -544,6 +577,53 @@ final class HarnessClient {
             "cmd": "telegram_control",
             "action": start ? "start" : "stop",
         ])
+    }
+
+    func toggleRoutine(name: String, enabled: Bool) {
+        sendCommand(["cmd": "toggle_routine", "name": name, "enabled": enabled])
+    }
+
+    func runRoutine(name: String) {
+        sendCommand(["cmd": "run_routine", "name": name])
+    }
+
+    func installSkill(source: String) {
+        let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        sendCommand(["cmd": "install_skill", "source": trimmed])
+    }
+
+    func exportTrace() {
+        exportedTracePath = nil
+        sendCommand(["cmd": "export_trace"])
+    }
+
+    private func parseProofs(_ raw: [[String: Any]]) -> [ProofReceiptItem] {
+        raw.map { item in
+            ProofReceiptItem(
+                kind: item["kind"] as? String ?? "tool",
+                label: item["label"] as? String ?? "",
+                verified: item["verified"] as? Bool ?? false,
+                latencyMs: item["latency_ms"] as? Double ?? 0,
+                detail: item["detail"] as? String ?? ""
+            )
+        }
+    }
+
+    private func parseRoutines(_ raw: [[String: Any]]) -> [RoutineItem] {
+        raw.compactMap { item in
+            guard let name = item["name"] as? String else { return nil }
+            return RoutineItem(
+                name: name,
+                description: item["description"] as? String ?? "",
+                schedule: item["schedule"] as? String ?? "",
+                watch: item["watch"] as? String ?? "",
+                deliver: item["deliver"] as? [String] ?? ["notify"],
+                enabled: item["enabled"] as? Bool ?? false,
+                lastStatus: item["last_status"] as? String ?? "idle",
+                lastPreview: item["last_preview"] as? String ?? ""
+            )
+        }
     }
 
     func resetMemory() {

@@ -6,6 +6,27 @@ enum MessageRole: String, Sendable {
     case error
 }
 
+struct ProofReceiptItem: Identifiable, Sendable, Hashable {
+    let id = UUID()
+    let kind: String
+    let label: String
+    let verified: Bool
+    let latencyMs: Double
+    let detail: String
+}
+
+struct RoutineItem: Identifiable, Sendable, Hashable {
+    var id: String { name }
+    let name: String
+    let description: String
+    let schedule: String
+    let watch: String
+    let deliver: [String]
+    var enabled: Bool
+    let lastStatus: String
+    let lastPreview: String
+}
+
 struct ChatMessage: Identifiable, Sendable {
     let id: UUID
     let role: MessageRole
@@ -13,6 +34,9 @@ struct ChatMessage: Identifiable, Sendable {
     var provider: String?
     var model: String?
     var toolCalls: [String]
+    var proofs: [ProofReceiptItem]
+    var verified: Bool
+    var agreementScore: Double?
     var latencyMs: Double?
     var inputTokens: Int?
     var outputTokens: Int?
@@ -26,6 +50,9 @@ struct ChatMessage: Identifiable, Sendable {
         provider: String? = nil,
         model: String? = nil,
         toolCalls: [String] = [],
+        proofs: [ProofReceiptItem] = [],
+        verified: Bool = false,
+        agreementScore: Double? = nil,
         latencyMs: Double? = nil,
         inputTokens: Int? = nil,
         outputTokens: Int? = nil,
@@ -38,6 +65,9 @@ struct ChatMessage: Identifiable, Sendable {
         self.provider = provider
         self.model = model
         self.toolCalls = toolCalls
+        self.proofs = proofs
+        self.verified = verified
+        self.agreementScore = agreementScore
         self.latencyMs = latencyMs
         self.inputTokens = inputTokens
         self.outputTokens = outputTokens
@@ -93,4 +123,5 @@ struct HarnessStatus: Sendable {
     var telegramConfigured: Bool = false
     var telegramRunning: Bool = false
     var telegramAllowedIds: String = ""
+    var routines: [RoutineItem] = []
 }

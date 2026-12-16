@@ -4,6 +4,7 @@ struct InspectorView: View {
     @Bindable var client: HarnessClient
     @State private var pythonSnippet = "print(sum(i*i for i in range(1, 11)))"
     @State private var mathExpr = "x**2 - 5*x + 6"
+    @State private var skillSourceInput = ""
 
     var body: some View {
         ScrollView {
@@ -159,6 +160,45 @@ struct InspectorView: View {
                         .padding(.vertical, 5)
                         .background(EleshTheme.bg2)
                         .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                }
+
+                // Install SKILL.md + Export Trace
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("SKILLS & TRACE EXPORT")
+                        .font(.caption2.monospaced().bold())
+                        .foregroundStyle(EleshTheme.muted)
+
+                    HStack(spacing: 6) {
+                        TextField("SKILL.md path or URL", text: $skillSourceInput)
+                            .textFieldStyle(.plain)
+                            .font(.caption.monospaced())
+                            .padding(6)
+                            .background(EleshTheme.bg)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(EleshTheme.border))
+
+                        Button("Install") {
+                            client.installSkill(source: skillSourceInput)
+                            skillSourceInput = ""
+                        }
+                        .controlSize(.small)
+                    }
+
+                    Button {
+                        client.exportTrace()
+                    } label: {
+                        Label("Export Proof Trace (.md)", systemImage: "square.and.arrow.up")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .controlSize(.small)
+                    .disabled(client.activeThreadId == nil)
+
+                    if let tracePath = client.exportedTracePath {
+                        Text("Saved → \((tracePath as NSString).lastPathComponent)")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(EleshTheme.neon)
+                            .textSelection(.enabled)
                     }
                 }
             }

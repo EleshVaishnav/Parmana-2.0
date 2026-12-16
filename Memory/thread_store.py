@@ -74,6 +74,9 @@ class ThreadStore:
         input_tokens: int = 0,
         output_tokens: int = 0,
         image_path: Optional[str] = None,
+        proofs: Optional[list[dict[str, Any]]] = None,
+        verified: bool = False,
+        agreement_score: Optional[float] = None,
     ) -> dict[str, Any]:
         thread = self.get_thread(thread_id) or {
             "id": thread_id,
@@ -92,7 +95,7 @@ class ThreadStore:
             user_entry["image_path"] = image_path
         msgs.append(user_entry)
 
-        msgs.append({
+        assistant_entry: dict[str, Any] = {
             "role": "assistant",
             "text": assistant_reply,
             "provider": provider,
@@ -101,7 +104,14 @@ class ThreadStore:
             "latency_ms": round(latency_ms, 1),
             "input_tokens": input_tokens,
             "output_tokens": output_tokens,
-        })
+        }
+        if proofs:
+            assistant_entry["proofs"] = proofs
+        if verified:
+            assistant_entry["verified"] = True
+        if agreement_score is not None:
+            assistant_entry["agreement_score"] = agreement_score
+        msgs.append(assistant_entry)
         thread["updated_at"] = time.time()
         if provider:
             thread["provider"] = provider

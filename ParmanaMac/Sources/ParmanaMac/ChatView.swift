@@ -110,6 +110,24 @@ struct ChatView: View {
             Spacer()
 
             Button {
+                client.verifyMode.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: client.verifyMode ? "checkmark.shield.fill" : "checkmark.shield")
+                        .font(.system(size: 11))
+                    Text("Verify")
+                        .font(.caption.weight(.medium))
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .foregroundStyle(client.verifyMode ? EleshTheme.bg : EleshTheme.muted)
+                .background(client.verifyMode ? EleshTheme.neon : EleshTheme.bg3)
+                .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .help("Pramāṇa Verify Mode: cross-check across models & tools")
+
+            Button {
                 client.showCommandPalette = true
             } label: {
                 Image(systemName: "magnifyingglass")
@@ -320,6 +338,7 @@ struct MessageBubble: View {
 
     @State private var hovered = false
     @State private var copied = false
+    @State private var showProofs = false
 
     var body: some View {
         HStack {
@@ -357,6 +376,54 @@ struct MessageBubble: View {
                             Text("⚙ \(tool)")
                                 .font(.caption2.monospaced())
                                 .foregroundStyle(EleshTheme.neonDim)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+
+                if !message.proofs.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Button {
+                            showProofs.toggle()
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: message.verified ? "checkmark.seal.fill" : "exclamationmark.circle")
+                                    .font(.caption2)
+                                let okCount = message.proofs.filter(\.verified).count
+                                let scoreTxt = message.agreementScore.map { " · \(Int($0 * 100))% consensus" } ?? ""
+                                Text("Pramāṇa \(okCount)/\(message.proofs.count) proofs\(scoreTxt)")
+                                    .font(.caption2.monospaced())
+                                Image(systemName: showProofs ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 9))
+                            }
+                            .foregroundStyle(message.verified ? EleshTheme.neon : EleshTheme.muted)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(EleshTheme.bg2)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(EleshTheme.border))
+                        }
+                        .buttonStyle(.plain)
+
+                        if showProofs {
+                            VStack(alignment: .leading, spacing: 3) {
+                                ForEach(message.proofs) { pr in
+                                    HStack(spacing: 6) {
+                                        Text(pr.verified ? "✓" : "✗")
+                                            .foregroundStyle(pr.verified ? EleshTheme.neon : EleshTheme.danger)
+                                        Text("\(pr.kind): \(pr.label)")
+                                            .foregroundStyle(EleshTheme.text)
+                                        Spacer()
+                                        Text("\(Int(pr.latencyMs))ms")
+                                            .foregroundStyle(EleshTheme.muted)
+                                    }
+                                    .font(.caption2.monospaced())
+                                }
+                            }
+                            .padding(8)
+                            .background(EleshTheme.bg2)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(EleshTheme.border))
                         }
                     }
                     .padding(.top, 2)

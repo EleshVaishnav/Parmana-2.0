@@ -20,6 +20,11 @@ struct SettingsView: View {
                     Label("Telegram", systemImage: "paperplane.fill")
                 }
 
+            RoutinesSettingsTab(client: client)
+                .tabItem {
+                    Label("Routines", systemImage: "clock.arrow.2.circlepath")
+                }
+
             BenchmarkSettingsTab(client: client)
                 .tabItem {
                     Label("Benchmark", systemImage: "gauge.with.dots.needle.67percent")
@@ -239,5 +244,65 @@ private struct TelegramSettingsTab: View {
         .onAppear {
             allowedIdsInput = client.status.telegramAllowedIds
         }
+    }
+}
+
+private struct RoutinesSettingsTab: View {
+    @Bindable var client: HarnessClient
+
+    var body: some View {
+        Form {
+            Section("Autonomous Markdown Routines (routines/*.md)") {
+                if client.routines.isEmpty {
+                    Text("No routines found under ./routines/")
+                        .font(.caption)
+                        .foregroundStyle(EleshTheme.muted)
+                } else {
+                    ForEach(client.routines) { routine in
+                        HStack(alignment: .center, spacing: 10) {
+                            Toggle("", isOn: Binding(
+                                get: { routine.enabled },
+                                set: { client.toggleRoutine(name: routine.name, enabled: $0) }
+                            ))
+                            .labelsHidden()
+                            .tint(EleshTheme.neon)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text(routine.name)
+                                        .font(.subheadline.weight(.semibold))
+                                    if !routine.schedule.isEmpty {
+                                        Text(routine.schedule)
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(EleshTheme.neonDim)
+                                    } else if !routine.watch.isEmpty {
+                                        Text("watch: \(routine.watch)")
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(EleshTheme.blue)
+                                    }
+                                }
+                                Text(routine.description)
+                                    .font(.caption)
+                                    .foregroundStyle(EleshTheme.muted)
+                                if routine.lastStatus != "idle" {
+                                    Text("Last: \(routine.lastStatus)")
+                                        .font(.caption2.monospaced())
+                                        .foregroundStyle(routine.lastStatus == "ok" ? EleshTheme.neon : EleshTheme.muted)
+                                }
+                            }
+
+                            Spacer()
+
+                            Button("Run Now") {
+                                client.runRoutine(name: routine.name)
+                            }
+                            .controlSize(.small)
+                        }
+                        .padding(.vertical, 3)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
     }
 }

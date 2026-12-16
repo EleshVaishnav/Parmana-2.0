@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct ParmanaApp: App {
     @State private var client = HarnessClient()
+    @State private var hudController = SpotlightHUDController()
 
     var body: some Scene {
         WindowGroup("Pramāṇa — by Elesh") {
@@ -37,6 +38,7 @@ struct ParmanaApp: App {
                 NSApp.setActivationPolicy(.regular)
                 NSApp.activate(ignoringOtherApps: true)
                 client.start()
+                hudController.install(client: client)
             }
         }
         .commands {
@@ -55,12 +57,32 @@ struct ParmanaApp: App {
                     client.showInspector.toggle()
                 }
                 .keyboardShortcut("i", modifiers: .command)
+
+                Button("Toggle Spotlight HUD (⌥Space)") {
+                    hudController.toggle()
+                }
             }
         }
 
         Settings {
             SettingsView(client: client)
                 .preferredColorScheme(.dark)
+        }
+
+        MenuBarExtra("Pramāṇa", systemImage: "sparkles") {
+            Button("Spotlight HUD (⌥Space)") {
+                hudController.toggle()
+            }
+            Button("Open Main Window") {
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            Button(client.verifyMode ? "Verify Mode: ON" : "Verify Mode: OFF") {
+                client.verifyMode.toggle()
+            }
+            Divider()
+            Button("Quit Pramāṇa") {
+                NSApp.terminate(nil)
+            }
         }
     }
 }

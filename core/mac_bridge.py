@@ -8,11 +8,13 @@ import json
 import os
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
 from core.agent import Agent
+from core.scheduler import RoutineScheduler
 from core.setup_wizard import (
     PROVIDER_SPECS,
     has_configured_provider,
@@ -21,6 +23,7 @@ from core.setup_wizard import (
     upsert_env_vars,
 )
 from Memory.thread_store import ThreadStore
+from Skills.md_skills import discover_md_skills, install_md_skill
 
 
 @dataclass
@@ -28,6 +31,7 @@ class BridgeState:
     thread_store: Optional[ThreadStore] = None
     active_thread_id: Optional[str] = None
     telegram_proc: Optional[subprocess.Popen] = None
+    scheduler: Optional[RoutineScheduler] = None
 
     def telegram_running(self) -> bool:
         return self.telegram_proc is not None and self.telegram_proc.poll() is None
@@ -105,6 +109,7 @@ def build_status_payload(
         "telegram_configured": not is_placeholder_value(tg_token),
         "telegram_running": state.telegram_running() if state else False,
         "telegram_allowed_ids": file_env.get("TELEGRAM_ALLOWED_USER_IDS", ""),
+        "routines": state.scheduler.list_routines() if (state and state.scheduler) else [],
     }
 
 
@@ -135,6 +140,69 @@ async def handle_command(
             if req_id is not None:
                 payload["id"] = req_id
             _emit(payload)
+            return
+
+        if cmd == "list_routines":
+            routines = state.scheduler.list_routines() if (state and state.scheduler) else []
+            _emit({"event": "routines", "id": req_id, "routines": routines})
+            return
+
+        if cmd == "toggle_routine":
+            if not state or not state.scheduler:
+                raise ValueError("Scheduler unavailable")
+            updated = state.scheduler.set_enabled(str(req["name"]), bool(req.get("enabled", False)))
+            _emit({"event": "routines", "id": req_id, "routines": state.scheduler.list_routines(), "updated": updated})
+            return
+
+        if cmd == "run_routine":
+            if not state or not state.scheduler:
+                raise ValueError("Scheduler unavailable")
+            rname = str(req["name"])
+            res = await state.scheduler.run_routine(rname)
+            _emit({"event": "routines", "id": req_id, "routines": state.scheduler.list_routines(), "updated": res})
+            return
+
+        if cmd == "install_skill":
+            source = str(req.get("source") or "").strip()
+            spec = await asyncio.to_thread(install_md_skill, source, None, agent._registry)
+            payload = build_status_payload(agent, env_path=env_path, state=state)
+            payload["installed_skill"] = spec.name
+            if req_id is not None:
+                payload["id"] = req_id
+            _emit(payload)
+            return
+
+        if cmd == "export_trace":
+            if not state or not state.thread_store or not state.active_thread_id:
+                raise ValueError("No active saved chat thread to export.")
+            thread = state.thread_store.get_thread(state.active_thread_id)
+            if not thread:
+                raise ValueError("Thread not found.")
+            lines = [
+                f"# Pramāṇa Session Trace — {thread.get('title', 'Untitled')}",
+                f"- Thread ID: `{thread['id']}`",
+                f"- Provider: `{thread.get('provider', 'unknown')}`",
+                "",
+            ]
+            for m in thread.get("messages", []):
+                role = m.get("role", "assistant").upper()
+                lines.append(f"## {role}")
+                lines.append(m.get("text", ""))
+                if m.get("tool_calls"):
+                    lines.append(f"- Tools: `{', '.join(m['tool_calls'])}`")
+                if m.get("proofs"):
+                    lines.append("- Proof Receipts:")
+                    for pr in m["proofs"]:
+                        mark = "✓" if pr.get("verified") else "✗"
+                        lines.append(f"  - {mark} `{pr.get('kind')}:{pr.get('label')}` ({pr.get('latency_ms')}ms)")
+                if m.get("latency_ms"):
+                    lines.append(f"- Latency: `{m['latency_ms']}ms`")
+                lines.append("")
+            out_dir = Path.home() / "Downloads"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out_path = out_dir / f"pramana-trace-{thread['id']}-{int(time.time())}.md"
+            out_path.write_text("\n".join(lines), encoding="utf-8")
+            _emit({"event": "trace_exported", "id": req_id, "path": str(out_path)})
             return
 
         if cmd == "list_threads":
@@ -319,11 +387,17 @@ async def handle_command(
                 "stream": agent._stream if not image else False,
                 "on_token": _on_token if (agent._stream and not image) else None,
             }
-            if "on_tool" in inspect.signature(agent.run).parameters:
+            sig_params = inspect.signature(agent.run).parameters
+            if "on_tool" in sig_params:
                 run_kwargs["on_tool"] = _on_tool
+            if "verify" in sig_params and req.get("verify"):
+                run_kwargs["verify"] = True
 
             result = await agent.run(**run_kwargs)
             tool_names = [tc.get("tool", "") for tc in result.tool_calls]
+            proofs = getattr(result, "proofs", []) or []
+            verified = bool(getattr(result, "verified", False))
+            agreement_score = getattr(result, "agreement_score", None)
 
             if state and state.thread_store:
                 if not state.active_thread_id:
@@ -340,6 +414,9 @@ async def handle_command(
                     input_tokens=result.input_tokens,
                     output_tokens=result.output_tokens,
                     image_path=image if isinstance(image, str) else None,
+                    proofs=proofs,
+                    verified=verified,
+                    agreement_score=agreement_score,
                 )
 
             _emit({
@@ -349,6 +426,9 @@ async def handle_command(
                 "provider": result.provider,
                 "model": result.model,
                 "tool_calls": tool_names,
+                "proofs": proofs,
+                "verified": verified,
+                "agreement_score": agreement_score,
                 "latency_ms": round(result.latency_ms, 1),
                 "input_tokens": result.input_tokens,
                 "output_tokens": result.output_tokens,
@@ -409,7 +489,9 @@ async def handle_command(
 async def run_bridge_loop(config_path: str = "config.yaml", env_path: str = ".env") -> None:
     """Read newline-delimited JSON commands from stdin and emit JSON events on stdout."""
     agent = Agent(config_path=config_path)
-    state = BridgeState(thread_store=ThreadStore())
+    scheduler = RoutineScheduler(agent=agent, on_event=_emit)
+    scheduler.start()
+    state = BridgeState(thread_store=ThreadStore(), scheduler=scheduler)
     _emit(build_status_payload(agent, env_path=env_path, state=state))
     _emit_threads(state)
 
@@ -429,4 +511,5 @@ async def run_bridge_loop(config_path: str = "config.yaml", env_path: str = ".en
                 continue
             await handle_command(agent, req, env_path=env_path, state=state)
     finally:
+        scheduler.stop()
         state.stop_telegram()
