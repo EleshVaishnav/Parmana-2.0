@@ -752,10 +752,28 @@ class ProviderRouter:
 
         chain = [adapter.name]
         if use_fallback:
-            for fb in self._fallback_chain:
-                if fb not in chain and fb in self._providers:
-                    chain.append(fb)
+            from core.setup_wizard import is_placeholder_value
 
+            key_map = {
+                "openai": "OPENAI_API_KEY",
+                "anthropic": "ANTHROPIC_API_KEY",
+                "gemini": "GEMINI_API_KEY",
+                "groq": "GROQ_API_KEY",
+                "mistral": "MISTRAL_API_KEY",
+                "openrouter": "OPENROUTER_API_KEY",
+                "deepseek": "DEEPSEEK_API_KEY",
+                "xai": "XAI_API_KEY",
+                "fireworks": "FIREWORKS_API_KEY",
+            }
+            for fb in self._fallback_chain:
+                if fb in chain or fb not in self._providers:
+                    continue
+                # In real configs, skip cloud fallbacks that only have placeholder/missing keys
+                if self._cfg and fb in key_map and is_placeholder_value(os.getenv(key_map[fb])):
+                    continue
+                chain.append(fb)
+
+        primary_error = None
         last_error = None
         for provider_name in chain:
             try:
@@ -764,12 +782,15 @@ class ProviderRouter:
                 result = await adp.chat(messages, model=model, stream=stream, **kwargs)
                 return result
             except Exception as e:
+                if primary_error is None:
+                    primary_error = e
                 last_error = e
                 logger.warning(f"Provider '{provider_name}' failed: {e}")
                 if provider_name == chain[-1]:
                     break
-                logger.info(f"Falling back to next provider in chain...")
+                logger.info("Falling back to next provider in chain...")
 
         raise RuntimeError(
-            f"All providers exhausted. Last error: {last_error}"
+            f"Provider '{adapter.name}' failed: {primary_error}"
+            + (f" (fallback '{chain[-1]}' also failed: {last_error})" if len(chain) > 1 and last_error is not primary_error else "")
         )

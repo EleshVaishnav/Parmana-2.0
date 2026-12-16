@@ -207,7 +207,8 @@ async def _repl(
             )
         except Exception as e:
             console.print(f"\n[error]Error: {e}[/error]")
-            logger.exception(e)
+            if _log_level == "DEBUG":
+                logger.exception(e)
             continue
 
         # If streaming, output already printed via on_token
@@ -216,6 +217,8 @@ async def _repl(
                 console.print(Markdown(result.reply))
             except Exception:
                 console.print(result.reply)
+        else:
+            console.print()
 
         # Tool call summary
         if result.tool_calls:

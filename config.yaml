@@ -48,7 +48,7 @@ providers:
     enabled: true
     adapter: GeminiAdapter
     base_url: https://generativelanguage.googleapis.com
-    default_model: gemini-1.5-pro
+    default_model: gemini-3.5-flash-lite
     timeout: 60
     max_retries: 3
 

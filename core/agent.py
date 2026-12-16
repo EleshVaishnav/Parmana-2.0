@@ -360,7 +360,7 @@ class Agent:
             return full_text, 0, 0  # token counts not available mid-stream
 
         except Exception as e:
-            logger.warning(f"Streaming failed: {e} — falling back to non-stream")
+            logger.debug(f"Streaming failed ({type(e).__name__}), falling back to non-stream")
             resp = await self._router.chat(
                 messages=messages,
                 provider=provider,
