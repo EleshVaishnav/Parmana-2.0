@@ -138,6 +138,20 @@ async def handle_command(
             _emit(payload)
             return
 
+        if cmd == "run_skill":
+            skill_name = str(req.get("skill", "")).strip()
+            args = dict(req.get("args") or {})
+            res = await agent._registry.call(skill_name, args)
+            _emit({
+                "event": "skill_result",
+                "id": req_id,
+                "skill": skill_name,
+                "success": res.success,
+                "output": str(res.output if res.success else (res.error or "Failed")),
+                "latency_ms": round(res.latency_ms, 1),
+            })
+            return
+
         if cmd == "chat":
             message = str(req.get("message", "")).strip()
             image: Optional[str] = req.get("image") or None

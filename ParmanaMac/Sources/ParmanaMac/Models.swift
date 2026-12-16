@@ -63,6 +63,13 @@ struct BenchRow: Identifiable, Sendable {
     let status: String
 }
 
+struct SkillExecutionResult: Sendable {
+    let skill: String
+    let success: Bool
+    let output: String
+    let latencyMs: Double
+}
+
 struct HarnessStatus: Sendable {
     var provider: String = "gemini"
     var model: String = ""

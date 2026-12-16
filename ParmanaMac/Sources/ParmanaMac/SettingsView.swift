@@ -20,7 +20,8 @@ struct SettingsView: View {
                     Label("Benchmark", systemImage: "gauge.with.dots.needle.67percent")
                 }
         }
-        .frame(width: 620, height: 470)
+        .frame(width: 640, height: 480)
+        .background(EleshTheme.bg)
     }
 }
 
@@ -38,28 +39,29 @@ private struct ProvidersSettingsTab: View {
                         Text(spec.label).tag(spec.id)
                     }
                 }
+                .tint(EleshTheme.neon)
             }
 
-            Section("API Keys (saved locally in .env)") {
+            Section("API Keys (stored locally in .env)") {
                 ForEach(client.status.providerSpecs.filter { !$0.envVar.isEmpty }) { spec in
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(spec.id.uppercased())
-                                    .font(.caption.bold())
+                                    .font(.caption.monospaced().bold())
                                 if spec.configured {
-                                    Text("Configured")
-                                        .font(.caption2)
+                                    Text("ACTIVE")
+                                        .font(.caption2.monospaced().bold())
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
-                                        .background(Color.green.opacity(0.16))
-                                        .foregroundStyle(.green)
-                                        .clipShape(Capsule())
+                                        .background(EleshTheme.neon.opacity(0.16))
+                                        .foregroundStyle(EleshTheme.neon)
+                                        .clipShape(RoundedRectangle(cornerRadius: 4))
                                 }
                             }
                             Text(spec.envVar)
                                 .font(.caption2.monospaced())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(EleshTheme.muted)
                         }
                         .frame(width: 170, alignment: .leading)
 
@@ -78,8 +80,8 @@ private struct ProvidersSettingsTab: View {
             HStack {
                 if savedBanner {
                     Label("Saved & reloaded live", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                        .font(.caption)
+                        .foregroundStyle(EleshTheme.neon)
+                        .font(.caption.monospaced())
                 }
                 Spacer()
                 Button("Save & Apply") {
@@ -92,6 +94,7 @@ private struct ProvidersSettingsTab: View {
                     savedBanner = true
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(EleshTheme.neonDim)
             }
         }
         .formStyle(.grouped)
@@ -114,16 +117,15 @@ private struct HarnessSettingsTab: View {
                         client.saveSettings(defaultProvider: client.status.provider, keys: [:], stream: val)
                     }
                 ))
+                .tint(EleshTheme.neon)
 
                 LabeledContent("Parmana Folder") {
                     HStack {
                         Text(client.repoPath)
                             .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(EleshTheme.muted)
                             .lineLimit(1)
-                        Button("Change…") {
-                            client.chooseRepoFolder()
-                        }
+                        Button("Change…") { client.chooseRepoFolder() }
                     }
                 }
             }
@@ -133,20 +135,14 @@ private struct HarnessSettingsTab: View {
                 LabeledContent("Vector Memory Chunks", value: "\(client.status.vectorChunks)")
 
                 HStack {
-                    Button("Clear Session") {
-                        client.clearSession()
-                    }
-                    Button("Reset All Memory", role: .destructive) {
-                        confirmReset = true
-                    }
+                    Button("Clear Session") { client.clearSession() }
+                    Button("Reset All Memory", role: .destructive) { confirmReset = true }
                 }
             }
         }
         .formStyle(.grouped)
         .confirmationDialog("Reset session and ChromaDB vector memory?", isPresented: $confirmReset) {
-            Button("Reset Everything", role: .destructive) {
-                client.resetMemory()
-            }
+            Button("Reset Everything", role: .destructive) { client.resetMemory() }
             Button("Cancel", role: .cancel) {}
         }
     }
@@ -159,22 +155,19 @@ private struct BenchmarkSettingsTab: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Compare Latency & Tokens Across Providers")
-                    .font(.headline)
+                    .font(.headline.monospaced())
                 Spacer()
-                Button("Run Sim") {
-                    client.runBench(sim: true)
-                }
-                .disabled(client.isBenchmarking)
-
-                Button("Run Live") {
-                    client.runBench(sim: false)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(client.isBenchmarking)
+                Button("Run Sim") { client.runBench(sim: true) }
+                    .disabled(client.isBenchmarking)
+                Button("Run Live") { client.runBench(sim: false) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(EleshTheme.neonDim)
+                    .disabled(client.isBenchmarking)
             }
 
             if client.isBenchmarking {
                 ProgressView("Benchmarking providers…")
+                    .tint(EleshTheme.neon)
             }
 
             Table(client.benchRows) {

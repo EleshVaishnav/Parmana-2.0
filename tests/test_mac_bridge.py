@@ -47,6 +47,13 @@ class _DummyAgent:
     def reset(self):
         pass
 
+    @property
+    def _registry(self):
+        class _Reg:
+            async def call(self, name, args):
+                return type("_R", (), {"success": True, "output": f"{name}:ok", "error": None, "latency_ms": 2.0})()
+        return _Reg()
+
     async def run(self, user_input: str, image=None, stream: bool = True, on_token=None):
         if on_token:
             on_token("Hello ")
@@ -81,3 +88,9 @@ def test_mac_bridge_chat_and_save_settings(tmp_path: Path, capsys, monkeypatch):
     assert lines[3]["event"] == "done"
     assert lines[3]["reply"] == "Hello Mac"
     assert lines[3]["tool_calls"] == ["calculator"]
+
+    asyncio.run(handle_command(agent, {"id": 3, "cmd": "run_skill", "skill": "run_python", "args": {"code": "print(1)"}}, env_path=env_file))
+    extra = json.loads(capsys.readouterr().out.strip())
+    assert extra["event"] == "skill_result"
+    assert extra["success"] is True
+    assert extra["output"] == "run_python:ok"

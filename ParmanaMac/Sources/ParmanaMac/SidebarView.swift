@@ -7,97 +7,166 @@ struct SidebarView: View {
     private let taskOrder = ["code", "reasoning", "fast", "long_context", "local"]
 
     var body: some View {
-        List {
-            Section {
-                HStack(spacing: 10) {
+        VStack(spacing: 0) {
+            // Brand Header
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
                     Circle()
-                        .fill(client.connectionError != nil ? Color.red : (client.isConnecting || client.isBootstrapping ? Color.orange : Color.green))
+                        .fill(statusColor)
                         .frame(width: 9, height: 9)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Parmana 2.0")
-                            .font(.headline)
-                        Text(client.isBootstrapping ? "Installing dependencies…" : (client.status.model.isEmpty ? client.status.provider : "\(client.status.provider) · \(client.status.model)"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+                        .shadow(color: statusColor.opacity(0.8), radius: 5)
+                    Text("PARMANA")
+                        .font(.system(size: 16, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(EleshTheme.neon)
+                    Text("_2.0")
+                        .font(.system(size: 16, weight: .light, design: .monospaced))
+                        .foregroundStyle(EleshTheme.muted)
+                    Spacer()
                 }
-                .padding(.vertical, 4)
+                Text("HAR BAR NAYA · BY ELESH")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundStyle(EleshTheme.muted)
+                    .tracking(1.4)
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(EleshTheme.bg2)
 
-            Section("Active Provider") {
-                if client.status.providersLoaded.isEmpty {
-                    Text("Loading providers…")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Picker("Provider", selection: Binding(
-                        get: { client.status.provider },
-                        set: { newVal in client.setProvider(newVal) }
-                    )) {
-                        ForEach(client.status.providersLoaded, id: \.self) { prov in
-                            Text(prov).tag(prov)
-                        }
-                    }
-                    .labelsHidden()
-                }
-            }
+            Divider().overlay(EleshTheme.border)
 
-            if !client.status.routing.isEmpty {
-                Section("Quick Task Route") {
-                    ForEach(taskOrder.filter { client.status.routing[$0] != nil }, id: \.self) { task in
-                        Button {
-                            client.setTask(task)
-                        } label: {
-                            HStack {
-                                Text(task.replacingOccurrences(of: "_", with: " ").capitalized)
-                                Spacer()
-                                Text(client.status.routing[task] ?? "")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+            List {
+                Section {
+                    if client.status.providersLoaded.isEmpty {
+                        Text("Booting gateway…")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(EleshTheme.muted)
+                    } else {
+                        Picker("Provider", selection: Binding(
+                            get: { client.status.provider },
+                            set: { newVal in client.setProvider(newVal) }
+                        )) {
+                            ForEach(client.status.providersLoaded, id: \.self) { prov in
+                                Text(prov).tag(prov)
                             }
                         }
-                        .buttonStyle(.plain)
+                        .labelsHidden()
+                        .tint(EleshTheme.neon)
+
+                        if !client.status.model.isEmpty {
+                            Text(client.status.model)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(EleshTheme.muted)
+                                .lineLimit(1)
+                        }
+                    }
+                } header: {
+                    Text("// ACTIVE BACKEND")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(EleshTheme.neon)
+                }
+
+                if !client.status.routing.isEmpty {
+                    Section {
+                        ForEach(taskOrder.filter { client.status.routing[$0] != nil }, id: \.self) { task in
+                            let target = client.status.routing[task] ?? ""
+                            let active = target == client.status.provider
+                            Button {
+                                client.setTask(task)
+                            } label: {
+                                HStack {
+                                    Text(task.replacingOccurrences(of: "_", with: " "))
+                                        .font(.caption.monospaced())
+                                        .foregroundStyle(active ? EleshTheme.neon : EleshTheme.text)
+                                    Spacer()
+                                    Text(target)
+                                        .font(.caption2.monospaced())
+                                        .foregroundStyle(active ? EleshTheme.neon : EleshTheme.muted)
+                                }
+                                .padding(.vertical, 2)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    } header: {
+                        Text("// TASK ROUTING")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(EleshTheme.neon)
                     }
                 }
-            }
 
-            Section("Harness Telemetry") {
-                LabeledContent("Session Turns", value: "\(client.status.sessionTurns)")
-                LabeledContent("Vector Chunks", value: "\(client.status.vectorChunks)")
                 if !client.status.skills.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Active Skills")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    Section {
                         FlowChips(items: client.status.skills)
+                    } header: {
+                        Text("// SKILLS")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(EleshTheme.neon)
                     }
-                    .padding(.top, 2)
+                }
+
+                Section {
+                    Button {
+                        client.clearSession()
+                    } label: {
+                        Label("New Chat", systemImage: "square.and.pencil")
+                    }
+
+                    Button {
+                        client.showCommandPalette = true
+                    } label: {
+                        HStack {
+                            Label("Command Palette", systemImage: "command")
+                            Spacer()
+                            Text("⌘K")
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(EleshTheme.muted)
+                        }
+                    }
+
+                    Button {
+                        client.showInspector.toggle()
+                    } label: {
+                        HStack {
+                            Label("Harness Inspector", systemImage: "sidebar.right")
+                            Spacer()
+                            Text("⌘I")
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(EleshTheme.muted)
+                        }
+                    }
+
+                    Button {
+                        client.showSetupSheet = true
+                    } label: {
+                        Label("Provider & API Setup", systemImage: "key.fill")
+                    }
+
+                    Button {
+                        openSettings()
+                    } label: {
+                        HStack {
+                            Label("Settings…", systemImage: "gearshape")
+                            Spacer()
+                            Text("⌘,")
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(EleshTheme.muted)
+                        }
+                    }
+                } header: {
+                    Text("// CONTROLS")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(EleshTheme.neon)
                 }
             }
-
-            Section("Actions") {
-                Button {
-                    client.clearSession()
-                } label: {
-                    Label("New Chat", systemImage: "square.and.pencil")
-                }
-
-                Button {
-                    client.showSetupSheet = true
-                } label: {
-                    Label("Provider & API Setup", systemImage: "key.fill")
-                }
-
-                Button {
-                    openSettings()
-                } label: {
-                    Label("Settings…", systemImage: "gearshape")
-                }
-            }
+            .scrollContentBackground(.hidden)
+            .background(EleshTheme.bg)
         }
-        .listStyle(.sidebar)
-        .navigationTitle("Parmana")
+        .background(EleshTheme.bg)
+    }
+
+    private var statusColor: Color {
+        if client.connectionError != nil { return EleshTheme.danger }
+        if client.isConnecting || client.isBootstrapping { return .orange }
+        return EleshTheme.neon
     }
 }
 
@@ -105,16 +174,18 @@ struct FlowChips: View {
     let items: [String]
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 4)], alignment: .leading, spacing: 4) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 5)], alignment: .leading, spacing: 5) {
             ForEach(items, id: \.self) { skill in
                 Text(skill)
                     .font(.caption2.monospaced())
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
-                    .background(Color.accentColor.opacity(0.12))
-                    .foregroundStyle(Color.accentColor)
+                    .background(EleshTheme.neon.opacity(0.10))
+                    .foregroundStyle(EleshTheme.neon)
                     .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(EleshTheme.neon.opacity(0.25)))
             }
         }
+        .padding(.vertical, 2)
     }
 }

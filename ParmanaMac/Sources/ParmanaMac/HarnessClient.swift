@@ -13,9 +13,16 @@ final class HarnessClient {
     var isBootstrapping = false
     var isGenerating = false
     var isBenchmarking = false
+    var isRunningSkill = false
     var showSetupSheet = false
+    var showCommandPalette = false
+    var showInspector = true
     var connectionError: String?
     var repoPath: String
+
+    var lastLatencyMs: Double?
+    var lastTotalTokens: Int = 0
+    var lastSkillResult: SkillExecutionResult?
 
     private var process: Process?
     private var stdinHandle: FileHandle?
@@ -25,7 +32,6 @@ final class HarnessClient {
     private var nextRequestId = 1
     private var activeChatMessageId: UUID?
     private var activeChatRequestId: Int?
-    private var statusMessageBanner: String?
 
     init() {
         self.repoPath = HarnessClient.resolveInitialRepoPath()
@@ -40,8 +46,7 @@ final class HarnessClient {
            FileManager.default.fileExists(atPath: (bundled as NSString).appendingPathComponent("main.py")) {
             return bundled
         }
-        let homeDefault = (NSHomeDirectory() as NSString).appendingPathComponent("Parmana-2.0")
-        return homeDefault
+        return (NSHomeDirectory() as NSString).appendingPathComponent("Parmana-2.0")
     }
 
     func chooseRepoFolder() {
@@ -257,8 +262,13 @@ final class HarnessClient {
             let model = json["model"] as? String
             let tools = json["tool_calls"] as? [String] ?? []
             let latency = json["latency_ms"] as? Double
-            let inTok = json["input_tokens"] as? Int
-            let outTok = json["output_tokens"] as? Int
+            let inTok = json["input_tokens"] as? Int ?? 0
+            let outTok = json["output_tokens"] as? Int ?? 0
+
+            lastLatencyMs = latency
+            if (inTok + outTok) > 0 {
+                lastTotalTokens += (inTok + outTok)
+            }
 
             if let msgId = activeChatMessageId,
                let idx = messages.firstIndex(where: { $0.id == msgId }) {
@@ -274,6 +284,16 @@ final class HarnessClient {
             activeChatMessageId = nil
             activeChatRequestId = nil
             sendCommand(["cmd": "status"])
+
+        case "skill_result":
+            isRunningSkill = false
+            lastSkillResult = SkillExecutionResult(
+                skill: json["skill"] as? String ?? "skill",
+                success: json["success"] as? Bool ?? false,
+                output: json["output"] as? String ?? "",
+                latencyMs: json["latency_ms"] as? Double ?? 0
+            )
+            showInspector = true
 
         case "bench":
             isBenchmarking = false
@@ -293,6 +313,7 @@ final class HarnessClient {
             let errMsg = json["error"] as? String ?? "Unknown error"
             isGenerating = false
             isBenchmarking = false
+            isRunningSkill = false
             if let msgId = activeChatMessageId,
                let idx = messages.firstIndex(where: { $0.id == msgId }) {
                 messages[idx] = ChatMessage(id: msgId, role: .error, text: errMsg)
@@ -341,6 +362,18 @@ final class HarnessClient {
         activeChatRequestId = sendCommand(cmd)
     }
 
+    func regenerateLast() {
+        guard !isGenerating else { return }
+        if let lastUser = messages.last(where: { $0.role == .user }) {
+            sendMessage(lastUser.text, imagePath: lastUser.imagePath)
+        }
+    }
+
+    func runSkill(_ skill: String, args: [String: Any]) {
+        isRunningSkill = true
+        sendCommand(["cmd": "run_skill", "skill": skill, "args": args])
+    }
+
     func setProvider(_ provider: String, model: String? = nil) {
         var cmd: [String: Any] = ["cmd": "set_provider", "provider": provider]
         if let model, !model.isEmpty {
@@ -369,6 +402,8 @@ final class HarnessClient {
 
     func resetMemory() {
         messages.removeAll()
+        lastTotalTokens = 0
+        lastLatencyMs = nil
         sendCommand(["cmd": "reset_memory"])
     }
 

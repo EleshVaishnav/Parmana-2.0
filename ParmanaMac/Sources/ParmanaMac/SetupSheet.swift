@@ -14,15 +14,16 @@ struct SetupSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 10) {
-                Image(systemName: "sparkles")
+                Image(systemName: "terminal.fill")
                     .font(.title2)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(EleshTheme.neon)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Welcome to Parmana 2.0")
-                        .font(.title3.bold())
-                    Text("Pick your AI provider and enter your API key — saved locally in .env.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text("PARMANA 2.0 // SETUP")
+                        .font(.title3.monospaced().bold())
+                        .foregroundStyle(EleshTheme.neon)
+                    Text("Pick your AI provider and save your API key locally into .env")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(EleshTheme.muted)
                 }
             }
 
@@ -32,35 +33,34 @@ struct SetupSheet: View {
                 }
             }
             .pickerStyle(.menu)
+            .tint(EleshTheme.neon)
 
             if let spec = selectedSpec {
                 if !spec.envVar.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(spec.envVar)
                             .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(EleshTheme.muted)
                         SecureField("Paste your \(spec.id) API key", text: $apiKey)
                             .textFieldStyle(.roundedBorder)
                         if !spec.hint.isEmpty {
                             Text(spec.hint)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(EleshTheme.muted)
                                 .textSelection(.enabled)
                         }
                     }
                 } else {
                     Label(spec.hint, systemImage: "desktopcomputer")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(EleshTheme.neonDim)
                 }
             }
 
             HStack {
-                Button("Skip for Now") {
-                    dismiss()
-                }
+                Button("Skip for Now") { dismiss() }
                 Spacer()
-                Button("Save & Start") {
+                Button("Save & Launch") {
                     var keys: [String: String] = [:]
                     if let envVar = selectedSpec?.envVar, !envVar.isEmpty {
                         keys[envVar] = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -73,11 +73,13 @@ struct SetupSheet: View {
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(EleshTheme.neonDim)
                 .disabled(selectedSpec?.envVar.isEmpty == false && apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && selectedSpec?.configured == false)
             }
         }
         .padding(22)
-        .frame(width: 470)
+        .frame(width: 480)
+        .background(EleshTheme.bg2)
         .onAppear {
             if client.status.providerSpecs.contains(where: { $0.id == client.status.provider }) {
                 selectedProvider = client.status.provider
