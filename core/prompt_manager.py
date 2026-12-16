@@ -17,6 +17,7 @@ from typing import Optional
 
 from LLM_Gateway.provider_router import Message
 from Memory.session_memory import SessionMemory
+from Memory.user_memory import UserProfileMemory
 from Memory.vector_memory import VectorMemory
 
 logger = logging.getLogger(__name__)
@@ -57,9 +58,11 @@ class PromptManager:
         session: SessionMemory,
         vector: VectorMemory,
         system_prompt_path: Path | str = DEFAULT_SYSTEM_PROMPT_PATH,
+        user_memory: Optional[UserProfileMemory] = None,
     ):
         self._session = session
         self._vector = vector
+        self._user_memory = user_memory
         self._template = self._load_template(Path(system_prompt_path))
 
     # ── Template ──────────────────────────────────────────────────────────────
@@ -84,10 +87,16 @@ class PromptManager:
     # ── Builders ──────────────────────────────────────────────────────────────
 
     def _build_memory_context(self, query: str) -> str:
-        if not query:
-            return _PLACEHOLDER_DEFAULTS["memory_context"]
-        recalled = self._vector.recall(query)
-        return recalled if recalled else _PLACEHOLDER_DEFAULTS["memory_context"]
+        parts: list[str] = []
+        if self._user_memory is not None:
+            profile = self._user_memory.prompt_block()
+            if profile:
+                parts.append(profile)
+        if query:
+            recalled = self._vector.recall(query)
+            if recalled:
+                parts.append(recalled)
+        return "\n\n".join(parts) if parts else _PLACEHOLDER_DEFAULTS["memory_context"]
 
     def _build_session_history(self, last_n: int = 6) -> str:
         """

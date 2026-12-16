@@ -190,6 +190,16 @@ async def _repl(
             await _cmd_image(agent, user_input, show_provider)
             continue
 
+        if user_input.lower() == "/memory":
+            mem_txt = agent._user_memory.read_memory()
+            console.print(Markdown(mem_txt or "_MEMORY.md is empty. Chat a bit and run `/consolidate`._"))
+            continue
+
+        if user_input.lower() == "/consolidate":
+            res = await agent.consolidate_memory()
+            console.print(f"[prompt]✓ Memory consolidated[/prompt] [meta]{res.get('history_entry', '')}[/meta]")
+            continue
+
         if user_input.lower().startswith("/reload"):
             agent._prompt.reload_template()
             console.print("[meta]system_prompt.txt reloaded.[/meta]")

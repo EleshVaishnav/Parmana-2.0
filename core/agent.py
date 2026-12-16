@@ -21,6 +21,7 @@ from core.prompt_manager import PromptManager
 from core.verifier import ConsensusVerifier, ProofReceipt
 from LLM_Gateway.provider_router import Message, ProviderResponse, ProviderRouter
 from Memory.session_memory import SessionMemory
+from Memory.user_memory import UserProfileMemory
 from Memory.vector_memory import VectorMemory
 from Skills.registry import SkillRegistry, registry as default_registry
 from Vision.vision_handler import VisionHandler
@@ -178,9 +179,11 @@ class Agent:
             include_system=True,
         )
         self._vector   = VectorMemory(config_path)
+        self._user_memory = UserProfileMemory()
         self._prompt   = PromptManager(
             session=self._session,
             vector=self._vector,
+            user_memory=self._user_memory,
         )
         self._vision   = VisionHandler()
         self._registry = registry or default_registry
@@ -499,9 +502,33 @@ class Agent:
         self._prompt.clear_session(keep_system=True)
 
     def reset(self) -> None:
-        """Full reset: session + vector memory."""
+        """Full reset: session, vector memory, and MEMORY.md."""
         self._prompt.clear_session(keep_system=False)
         self._vector.clear_all()
+        self._user_memory.clear()
+
+    async def consolidate_memory(self, scope: str = "default") -> dict:
+        """Distill recent session turns into readable MEMORY.md + HISTORY.md and sync to Vector DB."""
+        turns = [
+            {"role": t.role, "content": t.content}
+            for t in self._session.get_turns(last_n=12)
+            if t.role in ("user", "assistant")
+        ]
+
+        async def _ask(prompt_text: str) -> str:
+            resp = await self._router.chat(
+                [Message(role="user", content=prompt_text)],
+                provider=self._default_provider,
+                stream=False,
+            )
+            return resp.text
+
+        return await self._user_memory.consolidate(
+            turns=turns,
+            llm_call=_ask,
+            vector_store_fn=lambda text: self._vector.store_turn_async("profile", text, scope=scope),
+            scope=scope,
+        )
 
     @property
     def providers(self) -> list[str]:

@@ -110,6 +110,7 @@ def build_status_payload(
         "telegram_running": state.telegram_running() if state else False,
         "telegram_allowed_ids": file_env.get("TELEGRAM_ALLOWED_USER_IDS", ""),
         "routines": state.scheduler.list_routines() if (state and state.scheduler) else [],
+        "user_memory": agent._user_memory.read_memory() if hasattr(agent, "_user_memory") else "",
     }
 
 
@@ -332,6 +333,25 @@ async def handle_command(
             if state:
                 state.active_thread_id = None
             payload = build_status_payload(agent, env_path=env_path, state=state)
+            if req_id is not None:
+                payload["id"] = req_id
+            _emit(payload)
+            return
+
+        if cmd == "consolidate_memory":
+            if hasattr(agent, "consolidate_memory"):
+                await agent.consolidate_memory()
+            payload = build_status_payload(agent, env_path=env_path, state=state)
+            if req_id is not None:
+                payload["id"] = req_id
+            _emit(payload)
+            return
+
+        if cmd == "save_user_memory":
+            if hasattr(agent, "_user_memory"):
+                agent._user_memory.write_memory(str(req.get("content") or ""))
+            payload = build_status_payload(agent, env_path=env_path, state=state)
+            payload["saved"] = True
             if req_id is not None:
                 payload["id"] = req_id
             _emit(payload)

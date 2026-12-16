@@ -146,8 +146,8 @@ class VectorMemory:
             try:
                 if item is None:
                     break
-                text, role, provider, model = item
-                self.store_turn(role=role, content=text, provider=provider, model=model)
+                text, role, provider, model, scope = item
+                self.store_turn(role=role, content=text, provider=provider, model=model, scope=scope)
             except Exception as e:
                 logger.debug(f"Background vector write skipped: {e}")
             finally:
@@ -265,6 +265,7 @@ class VectorMemory:
         content: str,
         provider: Optional[str] = None,
         model: Optional[str] = None,
+        scope: Optional[str] = None,
     ) -> list[str]:
         """Convenience wrapper for storing a conversation turn."""
         meta = {}
@@ -272,6 +273,8 @@ class VectorMemory:
             meta["provider"] = provider
         if model:
             meta["model"] = model
+        if scope:
+            meta["scope"] = scope
         return self.store(content, source=role, metadata=meta)
 
     def store_turn_async(
@@ -280,12 +283,13 @@ class VectorMemory:
         content: str,
         provider: Optional[str] = None,
         model: Optional[str] = None,
+        scope: Optional[str] = None,
     ) -> None:
         """Queue a turn to be stored without blocking the caller."""
         if not self._enabled or not content or not content.strip():
             return
         self._ensure_writer()
-        self._write_queue.put((content, role, provider, model))
+        self._write_queue.put((content, role, provider, model, scope))
 
     def flush(self, timeout: float = 5.0) -> None:
         """Wait for queued async writes (useful in tests or shutdown)."""

@@ -117,6 +117,7 @@ private struct ProvidersSettingsTab: View {
 private struct HarnessSettingsTab: View {
     @Bindable var client: HarnessClient
     @State private var confirmReset = false
+    @State private var memoryDraft = ""
 
     var body: some View {
         Form {
@@ -144,13 +145,35 @@ private struct HarnessSettingsTab: View {
                 LabeledContent("Session Turns", value: "\(client.status.sessionTurns)")
                 LabeledContent("Vector Memory Chunks", value: "\(client.status.vectorChunks)")
 
-                HStack {
-                    Button("Clear Session") { client.clearSession() }
-                    Button("Reset All Memory", role: .destructive) { confirmReset = true }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("User Profile Memory (data/MEMORY.md)")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(EleshTheme.muted)
+                    TextEditor(text: $memoryDraft)
+                        .font(.caption.monospaced())
+                        .frame(height: 84)
+                        .padding(4)
+                        .background(EleshTheme.bg)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(EleshTheme.border))
+
+                    HStack {
+                        Button("Save Profile") { client.saveUserMemory(memoryDraft) }
+                        Button("Distill Session") { client.consolidateMemory() }
+                        Spacer()
+                        Button("Clear Session") { client.clearSession() }
+                        Button("Reset All", role: .destructive) { confirmReset = true }
+                    }
                 }
             }
         }
         .formStyle(.grouped)
+        .onAppear {
+            memoryDraft = client.status.userMemory
+        }
+        .onChange(of: client.status.userMemory) { _, newVal in
+            memoryDraft = newVal
+        }
         .confirmationDialog("Reset session and ChromaDB vector memory?", isPresented: $confirmReset) {
             Button("Reset Everything", role: .destructive) { client.resetMemory() }
             Button("Cancel", role: .cancel) {}

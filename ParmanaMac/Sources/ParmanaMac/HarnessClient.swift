@@ -278,6 +278,9 @@ final class HarnessClient {
                 status.routines = parsed
                 routines = parsed
             }
+            if let um = json["user_memory"] as? String {
+                status.userMemory = um
+            }
             if let specs = json["provider_specs"] as? [[String: Any]] {
                 status.providerSpecs = specs.compactMap { item in
                     guard let id = item["id"] as? String else { return nil }
@@ -417,6 +420,9 @@ final class HarnessClient {
                 let parsed = parseRoutines(rawRoutines)
                 status.routines = parsed
                 routines = parsed
+            }
+            if let um = json["user_memory"] as? String {
+                status.userMemory = um
             }
 
         case "routine_result":
@@ -596,6 +602,14 @@ final class HarnessClient {
     func exportTrace() {
         exportedTracePath = nil
         sendCommand(["cmd": "export_trace"])
+    }
+
+    func consolidateMemory() {
+        sendCommand(["cmd": "consolidate_memory"])
+    }
+
+    func saveUserMemory(_ content: String) {
+        sendCommand(["cmd": "save_user_memory", "content": content])
     }
 
     private func parseProofs(_ raw: [[String: Any]]) -> [ProofReceiptItem] {
