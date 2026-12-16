@@ -49,7 +49,7 @@ struct SidebarView: View {
                     Text("PARMANA")
                         .font(.system(size: 15, weight: .heavy, design: .monospaced))
                         .foregroundStyle(EleshTheme.neon)
-                    Text("_2.0")
+                    Text("_")
                         .font(.system(size: 15, weight: .light, design: .monospaced))
                         .foregroundStyle(EleshTheme.muted)
                 }

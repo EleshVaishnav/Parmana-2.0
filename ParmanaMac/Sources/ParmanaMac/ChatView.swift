@@ -97,7 +97,7 @@ struct ChatView: View {
 
     private var topStatusBar: some View {
         HStack(spacing: 10) {
-            Text("v2.0 // AI HARNESS")
+            Text("AI HARNESS")
                 .font(.caption2.monospaced().bold())
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
@@ -154,7 +154,7 @@ struct ChatView: View {
             Spacer(minLength: 42)
 
             VStack(spacing: 8) {
-                Text("v2.0.0 — HAR BAR NAYA")
+                Text("HAR BAR NAYA")
                     .font(.caption.monospaced().bold())
                     .tracking(2.2)
                     .foregroundStyle(EleshTheme.neon)
@@ -162,7 +162,7 @@ struct ChatView: View {
                     .padding(.vertical, 4)
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(EleshTheme.neon.opacity(0.6)))
 
-                Text("PARMANA 2.0")
+                Text("PARMANA")
                     .font(.system(size: 40, weight: .heavy, design: .monospaced))
                     .foregroundStyle(EleshTheme.text)
 
@@ -196,8 +196,8 @@ struct ChatView: View {
 
                 StarterCard(
                     tag: "04 // ARCHITECTURE",
-                    title: "About Parmana 2.0",
-                    prompt: "Explain how Parmana 2.0 works as a provider-agnostic AI Harness",
+                    title: "About Parmana",
+                    prompt: "Explain how Parmana works as a provider-agnostic AI Harness",
                     accent: EleshTheme.neonDim
                 ) { client.sendMessage($0) }
             }

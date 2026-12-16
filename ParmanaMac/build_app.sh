@@ -70,7 +70,7 @@ cat > "$INSTALL_APP/Contents/Info.plist" <<EOF
   <key>CFBundleName</key>
   <string>Parmana</string>
   <key>CFBundleDisplayName</key>
-  <string>Parmana 2.0</string>
+  <string>Parmana</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
