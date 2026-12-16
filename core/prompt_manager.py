@@ -171,14 +171,17 @@ class PromptManager:
         tools_block = self._build_tools_block(tool_names or [], tools_manifest=tools_manifest)
         dt_block = self._build_datetime()
 
-        system_text = self._template.format(
-            memory_context=memory_ctx,
-            session_history=session_summary,
-            available_tools=tools_block,
-            current_datetime=dt_block,
-            active_provider=provider,
-            active_model=model,
-        )
+        system_text = self._template
+        for k, v in {
+            "memory_context": memory_ctx,
+            "session_history": session_summary,
+            "available_tools": tools_block,
+            "current_datetime": dt_block,
+            "active_provider": provider,
+            "active_model": model,
+        }.items():
+            system_text = system_text.replace("{" + k + "}", str(v))
+        system_text = system_text.replace("{{", "{").replace("}}", "}")
 
         # 2 — Append extra_context if provided
         if extra_context:
