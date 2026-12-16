@@ -15,7 +15,7 @@ from typing import Optional
 
 # ── Load .env before anything else ───────────────────────────────────────────
 from dotenv import load_dotenv
-load_dotenv()
+load_dotenv(override=True)
 
 # ── Quiet noisy third-party loggers/progress bars by default ─────────────────
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
@@ -211,8 +211,10 @@ async def _repl(
                 logger.exception(e)
             continue
 
-        # If streaming, output already printed via on_token
-        if not stream:
+        # If non-streamed (or after tool-calling rounds), print final reply
+        if not stream or result.tool_calls:
+            if stream and result.tool_calls:
+                console.print()
             try:
                 console.print(Markdown(result.reply))
             except Exception:
