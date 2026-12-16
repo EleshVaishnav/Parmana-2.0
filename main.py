@@ -10,6 +10,7 @@ import asyncio
 import logging
 import os
 import sys
+import warnings
 from pathlib import Path
 from typing import Optional
 
@@ -22,7 +23,9 @@ os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 os.environ.setdefault("HF_HUB_VERBOSITY", "error")
 
-_log_level = os.getenv("LOG_LEVEL", "WARNING").upper()
+_log_level = os.getenv("LOG_LEVEL", "ERROR").upper()
+if _log_level != "DEBUG":
+    warnings.filterwarnings("ignore")
 logging.basicConfig(
     level=_log_level,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",

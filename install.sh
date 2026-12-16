@@ -66,9 +66,16 @@ else
   echo "▸ .env already exists — skipping."
 fi
 
+# Install global 'parmana' launcher if ~/.local/bin exists or can be created
+if [ -f "parmana.sh" ]; then
+  chmod +x parmana.sh
+  mkdir -p "$HOME/.local/bin"
+  ln -sf "$(pwd)/parmana.sh" "$HOME/.local/bin/parmana"
+fi
+
 echo ""
 echo "✓ Ready! Start Parmana 2.0:"
-echo "  cd Parmana-2.0 && source .venv/bin/activate && python main.py"
+echo "  ./parmana.sh   (or: parmana)"
 echo ""
 echo "Optional full stack (ChromaDB vector memory, Telegram, extra cloud SDKs):"
 echo "  pip install -r requirements-full.txt"
