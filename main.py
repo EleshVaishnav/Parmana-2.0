@@ -57,6 +57,7 @@ import Skills.code_runner  # noqa: F401
 
 from core.agent import Agent
 from core.cli_menu import select_option
+from core.setup_wizard import has_configured_provider, run_setup_wizard
 from Skills.registry import registry
 
 # ── Rich Console ──────────────────────────────────────────────────────────────
@@ -126,6 +127,12 @@ async def _repl(
             if not await _run_interactive_menu(agent):
                 console.print("[meta]bye.[/meta]")
                 break
+            continue
+
+        if user_input.lower() == "/setup":
+            chosen = run_setup_wizard(console=console)
+            if chosen:
+                agent.reload_router(provider=chosen)
             continue
 
         if user_input.lower() == "/help":
@@ -242,6 +249,7 @@ async def _repl(
 def _print_help() -> None:
     console.print(
         "[bold]/menu[/bold]            interactive arrow-key menu\n"
+        "[bold]/setup[/bold]           configure provider + API key (.env)\n"
         "[bold]/help[/bold]            this message\n"
         "[bold]/status[/bold]          agent + memory status\n"
         "[bold]/new[/bold]             clear session memory\n"
@@ -288,6 +296,7 @@ async def _run_interactive_menu(agent: Agent) -> bool:
             "Parmana 2.0",
             [
                 ("chat", f"Start Chat ({agent._default_provider})"),
+                ("setup", "Setup Provider & API Key"),
                 ("provider", f"Switch Provider ({len(agent.providers)} loaded)"),
                 ("task", "Route by Task (code / fast / reasoning / local)"),
                 ("demo", "Run AI Harness Demo"),
@@ -300,6 +309,11 @@ async def _run_interactive_menu(agent: Agent) -> bool:
             return True
         if choice == "exit":
             return False
+        if choice == "setup":
+            chosen = run_setup_wizard(console=console)
+            if chosen:
+                agent.reload_router(provider=chosen)
+            continue
         if choice == "provider":
             _pick_provider(agent)
             continue
@@ -416,6 +430,11 @@ def _start_cli(
     prompt_symbol: str,
     config: str,
 ) -> None:
+    if sys.stdin.isatty() and sys.stdout.isatty() and not provider and not has_configured_provider():
+        chosen = run_setup_wizard(console=console)
+        if chosen:
+            provider = chosen
+
     agent = Agent(config_path=config)
 
     if provider:
@@ -430,6 +449,14 @@ def _start_cli(
         show_tokens=show_tokens,
         prompt_symbol=prompt_symbol,
     ))
+
+
+@app.command()
+def setup(
+    env_file: str = typer.Option(".env", "--env", help="Path to .env file."),
+):
+    """Run the interactive Provider + API Key setup wizard."""
+    run_setup_wizard(env_path=env_file, console=console)
 
 
 @app.callback(invoke_without_command=True)

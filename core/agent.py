@@ -154,6 +154,7 @@ class Agent:
         config_path: str = "config.yaml",
         registry: Optional[SkillRegistry] = None,
     ):
+        self._config_path = config_path
         self._cfg = load_config(config_path)
 
         app_cfg = self._cfg.get("app", {})
@@ -414,6 +415,14 @@ class Agent:
         if model:
             self._router.get(provider).default_model = model
         logger.info(f"Provider switched → {provider}" + (f"/{model}" if model else ""))
+
+    def reload_router(self, provider: Optional[str] = None) -> None:
+        """Reload ProviderRouter from config/env (e.g. after updating .env keys)."""
+        self._cfg = load_config(self._config_path)
+        self._router = ProviderRouter(self._config_path)
+        target = provider or self._cfg.get("app", {}).get("default_provider", self._default_provider)
+        if target in self._router.list_providers():
+            self._default_provider = target
 
     def clear_session(self) -> None:
         """Wipe session memory. Vector memory persists."""
