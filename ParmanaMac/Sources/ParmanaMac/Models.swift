@@ -63,6 +63,14 @@ struct BenchRow: Identifiable, Sendable {
     let status: String
 }
 
+struct ChatThread: Identifiable, Sendable, Hashable {
+    let id: String
+    let title: String
+    let updatedAt: Double
+    let provider: String
+    let messageCount: Int
+}
+
 struct SkillExecutionResult: Sendable {
     let skill: String
     let success: Bool
@@ -81,4 +89,8 @@ struct HarnessStatus: Sendable {
     var stream: Bool = true
     var envConfigured: Bool = true
     var providerSpecs: [ProviderSpec] = []
+    var activeThreadId: String? = nil
+    var telegramConfigured: Bool = false
+    var telegramRunning: Bool = false
+    var telegramAllowedIds: String = ""
 }

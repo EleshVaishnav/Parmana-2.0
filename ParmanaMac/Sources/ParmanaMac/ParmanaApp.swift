@@ -42,7 +42,7 @@ struct ParmanaApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Chat") {
-                    client.clearSession()
+                    client.newThread()
                 }
                 .keyboardShortcut("n", modifiers: .command)
 

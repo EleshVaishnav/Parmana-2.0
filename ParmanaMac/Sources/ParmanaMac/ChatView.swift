@@ -39,6 +39,7 @@ struct ChatView: View {
                                 MessageBubble(
                                     message: msg,
                                     isLastAssistant: msg.id == client.messages.last(where: { $0.role == .assistant })?.id,
+                                    activeToolName: (msg.isStreaming ? client.activeToolName : nil),
                                     onRegenerate: { client.regenerateLast() },
                                     onRunCode: { code in
                                         client.runSkill("run_python", args: ["code": code])
@@ -148,8 +149,8 @@ struct ChatView: View {
             }
 
             HStack(spacing: 8) {
-                QuickChip("Solve x² - 5x + 6 = 0") { client.sendMessage("Solve x^2 - 5x + 6 = 0") }
-                QuickChip("Run Python primes") { client.sendMessage("Use run_python to print the first 10 primes") }
+                QuickChip("Check Mac health") { client.sendMessage("Run system_health and summarize my Mac status") }
+                QuickChip("Summarize git repo") { client.sendMessage("Use git_summary to show repo status and recent commits") }
                 QuickChip("Latest AI news") { client.sendMessage("Search the web for latest open-weight LLM news") }
             }
             .padding(.top, 6)
@@ -313,6 +314,7 @@ private struct QuickChip: View {
 struct MessageBubble: View {
     let message: ChatMessage
     let isLastAssistant: Bool
+    var activeToolName: String? = nil
     let onRegenerate: () -> Void
     let onRunCode: (String) -> Void
 
@@ -333,12 +335,20 @@ struct MessageBubble: View {
                 if message.text.isEmpty && message.isStreaming {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small).tint(EleshTheme.neon)
-                        Text("Thinking…")
+                        Text(activeToolName.map { "Running \($0)…" } ?? "Thinking…")
                             .font(.caption)
-                            .foregroundStyle(EleshTheme.muted)
+                            .foregroundStyle(activeToolName != nil ? EleshTheme.neonDim : EleshTheme.muted)
                     }
                 } else {
                     RichMessageContent(text: message.text, onRunCode: onRunCode)
+                    if message.isStreaming, let tool = activeToolName {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.mini).tint(EleshTheme.neon)
+                            Text("Running \(tool)…")
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(EleshTheme.neonDim)
+                        }
+                    }
                 }
 
                 if !message.toolCalls.isEmpty {

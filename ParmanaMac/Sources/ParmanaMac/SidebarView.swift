@@ -23,7 +23,7 @@ struct SidebarView: View {
                     .foregroundStyle(EleshTheme.text)
                 Spacer()
                 Button {
-                    client.clearSession()
+                    client.newThread()
                 } label: {
                     Image(systemName: "square.and.pencil")
                         .font(.system(size: 13))
@@ -97,6 +97,25 @@ struct SidebarView: View {
                         }
                     }
 
+                    // Clean Saved Threads
+                    if !client.threads.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Chats")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(EleshTheme.muted)
+                                .padding(.bottom, 2)
+
+                            ForEach(client.threads) { thread in
+                                ThreadSidebarRow(
+                                    thread: thread,
+                                    isActive: thread.id == client.activeThreadId,
+                                    onSelect: { client.loadThread(thread.id) },
+                                    onDelete: { client.deleteThread(thread.id) }
+                                )
+                            }
+                        }
+                    }
+
                     // Clean Session / Memory Info
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Memory")
@@ -123,7 +142,12 @@ struct SidebarView: View {
                 SidebarRow(title: "API Keys & Setup", trailing: "", icon: "key", isActive: false) {
                     client.showSetupSheet = true
                 }
-                SidebarRow(title: "Settings", trailing: "⌘,", icon: "gearshape", isActive: false) {
+                SidebarRow(
+                    title: "Settings",
+                    trailing: client.status.telegramRunning ? "TG ON" : "⌘,",
+                    icon: "gearshape",
+                    isActive: false
+                ) {
                     openSettings()
                 }
             }
@@ -139,6 +163,43 @@ struct SidebarView: View {
         if client.connectionError != nil { return EleshTheme.danger }
         if client.isConnecting || client.isBootstrapping { return .orange }
         return EleshTheme.neon
+    }
+}
+
+private struct ThreadSidebarRow: View {
+    let thread: ChatThread
+    let isActive: Bool
+    let onSelect: () -> Void
+    let onDelete: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: onSelect) {
+                Text(thread.title)
+                    .font(.caption)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .foregroundStyle(isActive ? EleshTheme.text : EleshTheme.text.opacity(0.8))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+
+            if hovered {
+                Button(action: onDelete) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(EleshTheme.muted)
+                }
+                .buttonStyle(.plain)
+                .help("Delete thread")
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(isActive ? EleshTheme.bg3 : (hovered ? EleshTheme.bg3.opacity(0.55) : Color.clear))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .onHover { hovered = $0 }
     }
 }
 

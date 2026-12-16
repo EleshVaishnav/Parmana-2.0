@@ -15,6 +15,11 @@ struct SettingsView: View {
                     Label("Harness & Memory", systemImage: "memorychip")
                 }
 
+            TelegramSettingsTab(client: client)
+                .tabItem {
+                    Label("Telegram", systemImage: "paperplane.fill")
+                }
+
             BenchmarkSettingsTab(client: client)
                 .tabItem {
                     Label("Benchmark", systemImage: "gauge.with.dots.needle.67percent")
@@ -182,5 +187,57 @@ private struct BenchmarkSettingsTab: View {
             }
         }
         .padding(16)
+    }
+}
+
+private struct TelegramSettingsTab: View {
+    @Bindable var client: HarnessClient
+    @State private var tokenInput: String = ""
+    @State private var allowedIdsInput: String = ""
+    @State private var savedBanner = false
+
+    var body: some View {
+        Form {
+            Section("Remote Control via Telegram") {
+                HStack {
+                    Text("Status")
+                    Spacer()
+                    Text(client.status.telegramRunning ? "RUNNING" : (client.status.telegramConfigured ? "READY" : "NOT CONFIGURED"))
+                        .font(.caption.monospaced().bold())
+                        .foregroundStyle(client.status.telegramRunning ? EleshTheme.neon : EleshTheme.muted)
+                }
+
+                SecureField(
+                    client.status.telegramConfigured ? "•••••••• (saved — paste to replace)" : "Bot token from @BotFather",
+                    text: $tokenInput
+                )
+
+                TextField("Allowed User IDs (comma-separated, optional)", text: $allowedIdsInput)
+            }
+
+            HStack {
+                if savedBanner {
+                    Label("Saved", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(EleshTheme.neon)
+                        .font(.caption.monospaced())
+                }
+                Spacer()
+                Button("Save Config") {
+                    client.saveTelegram(token: tokenInput, allowedIds: allowedIdsInput)
+                    tokenInput = ""
+                    savedBanner = true
+                }
+                Button(client.status.telegramRunning ? "Stop Bot" : "Start Bot") {
+                    client.toggleTelegram(start: !client.status.telegramRunning)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(client.status.telegramRunning ? EleshTheme.danger : EleshTheme.neonDim)
+                .disabled(!client.status.telegramConfigured && !client.status.telegramRunning)
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear {
+            allowedIdsInput = client.status.telegramAllowedIds
+        }
     }
 }

@@ -197,6 +197,7 @@ class Agent:
         stream: Optional[bool] = None,
         image: Optional[Union[str, bytes]] = None,
         on_token: Optional[Callable[[str], None]] = None,
+        on_tool: Optional[Callable[[str, str, Optional[bool]], None]] = None,
     ) -> TurnResult:
         """
         Process one user turn end-to-end.
@@ -231,6 +232,7 @@ class Agent:
         active_model = model or self._router.get(active_provider).default_model
 
         tool_names = self._registry.list_names()
+        tools_manifest = self._registry.manifest_text()
 
         # Build initial messages
         messages = self._prompt.build(
@@ -238,6 +240,7 @@ class Agent:
             provider=active_provider,
             model=active_model,
             tool_names=tool_names,
+            tools_manifest=tools_manifest,
         )
 
         all_tool_calls: list[dict] = []
@@ -249,8 +252,8 @@ class Agent:
         # ── Multi-turn tool loop ───────────────────────────────────────────────
         for round_num in range(self._max_tool_rounds + 1):
 
-            if should_stream and on_token and round_num == 0:
-                # Stream first response, collect full text
+            if should_stream and on_token:
+                # Stream response and collect full text
                 reply_text, in_tok, out_tok = await self._stream_response(
                     messages=messages,
                     provider=active_provider,
@@ -285,7 +288,11 @@ class Agent:
             tool_results_text_parts = []
             for call in tool_calls:
                 all_tool_calls.append(call)
+                if on_tool:
+                    on_tool("start", call["tool"], None)
                 result = await self._registry.call(call["tool"], call["args"])
+                if on_tool:
+                    on_tool("end", call["tool"], result.success)
                 all_tool_results.append({
                     "tool": call["tool"],
                     "args": call["args"],

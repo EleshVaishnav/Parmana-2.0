@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import os
+import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
@@ -17,6 +20,40 @@ from core.setup_wizard import (
     read_env_dict,
     upsert_env_vars,
 )
+from Memory.thread_store import ThreadStore
+
+
+@dataclass
+class BridgeState:
+    thread_store: Optional[ThreadStore] = None
+    active_thread_id: Optional[str] = None
+    telegram_proc: Optional[subprocess.Popen] = None
+
+    def telegram_running(self) -> bool:
+        return self.telegram_proc is not None and self.telegram_proc.poll() is None
+
+    def start_telegram(self, env_path: str | Path = ".env") -> None:
+        self.stop_telegram()
+        env_vals = read_env_dict(env_path)
+        token = env_vals.get("TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN", "")
+        if is_placeholder_value(token):
+            raise ValueError("Set TELEGRAM_BOT_TOKEN before starting Telegram bot.")
+        child_env = {**os.environ, **{k: v for k, v in env_vals.items() if v}}
+        self.telegram_proc = subprocess.Popen(
+            [sys.executable, "-W", "ignore", "main.py", "telegram"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            env=child_env,
+        )
+
+    def stop_telegram(self) -> None:
+        if self.telegram_proc is not None and self.telegram_proc.poll() is None:
+            self.telegram_proc.terminate()
+            try:
+                self.telegram_proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self.telegram_proc.kill()
+        self.telegram_proc = None
 
 
 def _emit(payload: dict[str, Any]) -> None:
@@ -39,13 +76,19 @@ def _keys_status(env_path: str | Path = ".env") -> list[dict[str, Any]]:
     return items
 
 
-def build_status_payload(agent: Agent, env_path: str | Path = ".env") -> dict[str, Any]:
+def build_status_payload(
+    agent: Agent,
+    env_path: str | Path = ".env",
+    state: Optional[BridgeState] = None,
+) -> dict[str, Any]:
     s = agent.status()
     provider = s["provider"]
     try:
         active_model = agent._router.get(provider).default_model
     except Exception:
         active_model = ""
+    file_env = read_env_dict(env_path)
+    tg_token = file_env.get("TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN")
     return {
         "event": "status",
         "provider": provider,
@@ -58,20 +101,114 @@ def build_status_payload(agent: Agent, env_path: str | Path = ".env") -> dict[st
         "stream": agent._stream,
         "env_configured": has_configured_provider(env_path),
         "provider_specs": _keys_status(env_path),
+        "active_thread_id": state.active_thread_id if state else None,
+        "telegram_configured": not is_placeholder_value(tg_token),
+        "telegram_running": state.telegram_running() if state else False,
+        "telegram_allowed_ids": file_env.get("TELEGRAM_ALLOWED_USER_IDS", ""),
     }
+
+
+def _emit_threads(state: Optional[BridgeState], req_id: Any = None) -> None:
+    threads = state.thread_store.list_threads() if (state and state.thread_store) else []
+    payload: dict[str, Any] = {
+        "event": "threads",
+        "threads": threads,
+        "active_thread_id": state.active_thread_id if state else None,
+    }
+    if req_id is not None:
+        payload["id"] = req_id
+    _emit(payload)
 
 
 async def handle_command(
     agent: Agent,
     req: dict[str, Any],
     env_path: str | Path = ".env",
+    state: Optional[BridgeState] = None,
 ) -> None:
     cmd = req.get("cmd", "")
     req_id = req.get("id")
 
     try:
         if cmd == "status":
-            payload = build_status_payload(agent, env_path=env_path)
+            payload = build_status_payload(agent, env_path=env_path, state=state)
+            if req_id is not None:
+                payload["id"] = req_id
+            _emit(payload)
+            return
+
+        if cmd == "list_threads":
+            _emit_threads(state, req_id=req_id)
+            return
+
+        if cmd == "new_thread":
+            agent.clear_session()
+            if state:
+                state.active_thread_id = None
+            _emit_threads(state, req_id=req_id)
+            _emit(build_status_payload(agent, env_path=env_path, state=state))
+            return
+
+        if cmd == "load_thread":
+            if not state or not state.thread_store:
+                raise ValueError("Thread store not enabled")
+            thread_id = str(req.get("thread_id") or "").strip()
+            session = getattr(agent, "_session", None)
+            thread = (
+                state.thread_store.restore_session(thread_id, session)
+                if session is not None
+                else state.thread_store.get_thread(thread_id)
+            )
+            if not thread:
+                raise ValueError(f"Thread not found: {thread_id}")
+            state.active_thread_id = thread_id
+            _emit({"event": "thread_loaded", "id": req_id, "thread": thread})
+            _emit(build_status_payload(agent, env_path=env_path, state=state))
+            return
+
+        if cmd == "delete_thread":
+            if state and state.thread_store:
+                thread_id = str(req.get("thread_id") or "").strip()
+                state.thread_store.delete_thread(thread_id)
+                if state.active_thread_id == thread_id:
+                    state.active_thread_id = None
+                    agent.clear_session()
+            _emit_threads(state, req_id=req_id)
+            _emit(build_status_payload(agent, env_path=env_path, state=state))
+            return
+
+        if cmd == "save_telegram":
+            updates: dict[str, str] = {}
+            token = str(req.get("token") or "").strip()
+            allowed_ids = str(req.get("allowed_user_ids") or "").strip()
+            if token:
+                updates["TELEGRAM_BOT_TOKEN"] = token
+                os.environ["TELEGRAM_BOT_TOKEN"] = token
+            if "allowed_user_ids" in req:
+                updates["TELEGRAM_ALLOWED_USER_IDS"] = allowed_ids
+                os.environ["TELEGRAM_ALLOWED_USER_IDS"] = allowed_ids
+            if updates:
+                upsert_env_vars(updates, env_path=env_path)
+            if state and state.telegram_running():
+                state.start_telegram(env_path=env_path)
+            payload = build_status_payload(agent, env_path=env_path, state=state)
+            payload["saved"] = True
+            if req_id is not None:
+                payload["id"] = req_id
+            _emit(payload)
+            return
+
+        if cmd == "telegram_control":
+            if not state:
+                raise ValueError("Bridge state unavailable")
+            action = str(req.get("action") or "").strip().lower()
+            if action == "start":
+                state.start_telegram(env_path=env_path)
+            elif action == "stop":
+                state.stop_telegram()
+            else:
+                raise ValueError(f"Unknown telegram action: {action}")
+            payload = build_status_payload(agent, env_path=env_path, state=state)
             if req_id is not None:
                 payload["id"] = req_id
             _emit(payload)
@@ -81,7 +218,7 @@ async def handle_command(
             provider = str(req["provider"])
             model = req.get("model") or None
             agent.set_provider(provider, model=model)
-            payload = build_status_payload(agent, env_path=env_path)
+            payload = build_status_payload(agent, env_path=env_path, state=state)
             if req_id is not None:
                 payload["id"] = req_id
             _emit(payload)
@@ -93,7 +230,7 @@ async def handle_command(
             if task not in routing:
                 raise ValueError(f"Unknown task '{task}'")
             agent.set_provider(routing[task])
-            payload = build_status_payload(agent, env_path=env_path)
+            payload = build_status_payload(agent, env_path=env_path, state=state)
             if req_id is not None:
                 payload["id"] = req_id
             _emit(payload)
@@ -115,7 +252,7 @@ async def handle_command(
             if "stream" in req:
                 agent._stream = bool(req["stream"])
             agent.reload_router(provider=default_provider or None)
-            payload = build_status_payload(agent, env_path=env_path)
+            payload = build_status_payload(agent, env_path=env_path, state=state)
             payload["saved"] = True
             if req_id is not None:
                 payload["id"] = req_id
@@ -124,7 +261,9 @@ async def handle_command(
 
         if cmd == "clear_session":
             agent.clear_session()
-            payload = build_status_payload(agent, env_path=env_path)
+            if state:
+                state.active_thread_id = None
+            payload = build_status_payload(agent, env_path=env_path, state=state)
             if req_id is not None:
                 payload["id"] = req_id
             _emit(payload)
@@ -132,7 +271,9 @@ async def handle_command(
 
         if cmd == "reset_memory":
             agent.reset()
-            payload = build_status_payload(agent, env_path=env_path)
+            if state:
+                state.active_thread_id = None
+            payload = build_status_payload(agent, env_path=env_path, state=state)
             if req_id is not None:
                 payload["id"] = req_id
             _emit(payload)
@@ -161,24 +302,61 @@ async def handle_command(
             def _on_token(delta: str) -> None:
                 _emit({"event": "token", "id": req_id, "delta": delta})
 
-            result = await agent.run(
-                user_input=message or "Describe this image.",
-                image=image,
-                stream=agent._stream if not image else False,
-                on_token=_on_token if (agent._stream and not image) else None,
-            )
+            def _on_tool(phase: str, tool: str, success: Optional[bool]) -> None:
+                payload: dict[str, Any] = {
+                    "event": "tool_event",
+                    "id": req_id,
+                    "phase": phase,
+                    "tool": tool,
+                }
+                if success is not None:
+                    payload["success"] = success
+                _emit(payload)
+
+            run_kwargs: dict[str, Any] = {
+                "user_input": message or "Describe this image.",
+                "image": image,
+                "stream": agent._stream if not image else False,
+                "on_token": _on_token if (agent._stream and not image) else None,
+            }
+            if "on_tool" in inspect.signature(agent.run).parameters:
+                run_kwargs["on_tool"] = _on_tool
+
+            result = await agent.run(**run_kwargs)
+            tool_names = [tc.get("tool", "") for tc in result.tool_calls]
+
+            if state and state.thread_store:
+                if not state.active_thread_id:
+                    created = state.thread_store.create_thread(provider=result.provider)
+                    state.active_thread_id = created["id"]
+                state.thread_store.append_turn(
+                    thread_id=state.active_thread_id,
+                    user_text=message or "Analyze attached image",
+                    assistant_reply=result.reply,
+                    provider=result.provider,
+                    model=result.model,
+                    tool_calls=tool_names,
+                    latency_ms=result.latency_ms,
+                    input_tokens=result.input_tokens,
+                    output_tokens=result.output_tokens,
+                    image_path=image if isinstance(image, str) else None,
+                )
+
             _emit({
                 "event": "done",
                 "id": req_id,
                 "reply": result.reply,
                 "provider": result.provider,
                 "model": result.model,
-                "tool_calls": [tc.get("tool", "") for tc in result.tool_calls],
+                "tool_calls": tool_names,
                 "latency_ms": round(result.latency_ms, 1),
                 "input_tokens": result.input_tokens,
                 "output_tokens": result.output_tokens,
                 "was_streamed": result.was_streamed,
+                "thread_id": state.active_thread_id if state else None,
             })
+            if state and state.thread_store:
+                _emit_threads(state)
             return
 
         if cmd == "bench":
@@ -231,19 +409,24 @@ async def handle_command(
 async def run_bridge_loop(config_path: str = "config.yaml", env_path: str = ".env") -> None:
     """Read newline-delimited JSON commands from stdin and emit JSON events on stdout."""
     agent = Agent(config_path=config_path)
-    _emit(build_status_payload(agent, env_path=env_path))
+    state = BridgeState(thread_store=ThreadStore())
+    _emit(build_status_payload(agent, env_path=env_path, state=state))
+    _emit_threads(state)
 
     loop = asyncio.get_running_loop()
-    while True:
-        line = await loop.run_in_executor(None, sys.stdin.readline)
-        if not line:
-            break
-        raw = line.strip()
-        if not raw:
-            continue
-        try:
-            req = json.loads(raw)
-        except json.JSONDecodeError as e:
-            _emit({"event": "error", "error": f"Invalid JSON: {e}"})
-            continue
-        await handle_command(agent, req, env_path=env_path)
+    try:
+        while True:
+            line = await loop.run_in_executor(None, sys.stdin.readline)
+            if not line:
+                break
+            raw = line.strip()
+            if not raw:
+                continue
+            try:
+                req = json.loads(raw)
+            except json.JSONDecodeError as e:
+                _emit({"event": "error", "error": f"Invalid JSON: {e}"})
+                continue
+            await handle_command(agent, req, env_path=env_path, state=state)
+    finally:
+        state.stop_telegram()

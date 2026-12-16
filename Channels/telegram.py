@@ -47,15 +47,24 @@ _ENABLED          = _cfg.get("enabled", False)
 _PARSE_MODE       = _cfg.get("parse_mode", "Markdown")
 _STREAM           = _cfg.get("stream", False)
 _ALLOWED_USER_IDS: set[int] = set(_cfg.get("allowed_user_ids", []))
+for _raw_id in os.getenv("TELEGRAM_ALLOWED_USER_IDS", "").split(","):
+    _raw_id = _raw_id.strip()
+    if _raw_id.isdigit():
+        _ALLOWED_USER_IDS.add(int(_raw_id))
 
 
 # ── Auth Guard ────────────────────────────────────────────────────────────────
 
 def _is_allowed(update: Update) -> bool:
-    if not _ALLOWED_USER_IDS:
+    allowed = set(_ALLOWED_USER_IDS)
+    for raw_id in os.getenv("TELEGRAM_ALLOWED_USER_IDS", "").split(","):
+        raw_id = raw_id.strip()
+        if raw_id.isdigit():
+            allowed.add(int(raw_id))
+    if not allowed:
         return True  # open to all if no whitelist configured
     user = update.effective_user
-    return user is not None and user.id in _ALLOWED_USER_IDS
+    return user is not None and user.id in allowed
 
 
 async def _deny(update: Update) -> None:

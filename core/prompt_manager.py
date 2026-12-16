@@ -109,7 +109,12 @@ class PromptManager:
         return "\n".join(lines)
 
     @staticmethod
-    def _build_tools_block(tool_names: list[str]) -> str:
+    def _build_tools_block(
+        tool_names: list[str],
+        tools_manifest: Optional[str] = None,
+    ) -> str:
+        if tools_manifest:
+            return tools_manifest
         if not tool_names:
             return _PLACEHOLDER_DEFAULTS["available_tools"]
         items = "\n".join(f"- {name}" for name in tool_names)
@@ -127,6 +132,7 @@ class PromptManager:
         provider: str = "unknown",
         model: str = "unknown",
         tool_names: Optional[list[str]] = None,
+        tools_manifest: Optional[str] = None,
         extra_context: Optional[str] = None,
         recall_top_k: Optional[int] = None,
         recall_threshold: Optional[float] = None,
@@ -153,7 +159,7 @@ class PromptManager:
             ) or _PLACEHOLDER_DEFAULTS["memory_context"]
 
         session_summary = self._build_session_history()
-        tools_block = self._build_tools_block(tool_names or [])
+        tools_block = self._build_tools_block(tool_names or [], tools_manifest=tools_manifest)
         dt_block = self._build_datetime()
 
         system_text = self._template.format(

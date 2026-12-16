@@ -57,6 +57,8 @@ from rich.theme import Theme
 import Skills.web_search   # noqa: F401
 import Skills.calculator   # noqa: F401
 import Skills.code_runner  # noqa: F401
+import Skills.mac_actions  # noqa: F401
+import Skills.md_skills    # noqa: F401
 
 from core.agent import Agent
 from core.cli_menu import select_option

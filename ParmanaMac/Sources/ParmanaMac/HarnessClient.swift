@@ -38,6 +38,9 @@ private final class StdoutLineFramer: @unchecked Sendable {
 final class HarnessClient {
     var status = HarnessStatus()
     var messages: [ChatMessage] = []
+    var threads: [ChatThread] = []
+    var activeThreadId: String?
+    var activeToolName: String?
     var benchRows: [BenchRow] = []
 
     var isConnecting = false
@@ -262,6 +265,11 @@ final class HarnessClient {
             status.vectorChunks = json["vector_chunks"] as? Int ?? 0
             status.stream = json["stream"] as? Bool ?? true
             status.envConfigured = json["env_configured"] as? Bool ?? true
+            status.activeThreadId = json["active_thread_id"] as? String
+            activeThreadId = status.activeThreadId
+            status.telegramConfigured = json["telegram_configured"] as? Bool ?? false
+            status.telegramRunning = json["telegram_running"] as? Bool ?? false
+            status.telegramAllowedIds = json["telegram_allowed_ids"] as? String ?? ""
             if let specs = json["provider_specs"] as? [[String: Any]] {
                 status.providerSpecs = specs.compactMap { item in
                     guard let id = item["id"] as? String else { return nil }
@@ -276,6 +284,62 @@ final class HarnessClient {
             }
             if !status.envConfigured && messages.isEmpty {
                 showSetupSheet = true
+            }
+
+        case "threads":
+            activeThreadId = json["active_thread_id"] as? String
+            if let rows = json["threads"] as? [[String: Any]] {
+                threads = rows.compactMap { row in
+                    guard let id = row["id"] as? String else { return nil }
+                    return ChatThread(
+                        id: id,
+                        title: row["title"] as? String ?? "New Chat",
+                        updatedAt: row["updated_at"] as? Double ?? 0,
+                        provider: row["provider"] as? String ?? "",
+                        messageCount: row["message_count"] as? Int ?? 0
+                    )
+                }
+            }
+
+        case "thread_loaded":
+            guard let thread = json["thread"] as? [String: Any],
+                  let tid = thread["id"] as? String else { break }
+            activeThreadId = tid
+            let rawMsgs = thread["messages"] as? [[String: Any]] ?? []
+            messages = rawMsgs.map { item in
+                let roleStr = item["role"] as? String ?? "assistant"
+                let role: MessageRole = roleStr == "user" ? .user : (roleStr == "error" ? .error : .assistant)
+                return ChatMessage(
+                    role: role,
+                    text: item["text"] as? String ?? "",
+                    provider: item["provider"] as? String,
+                    model: item["model"] as? String,
+                    toolCalls: item["tool_calls"] as? [String] ?? [],
+                    latencyMs: item["latency_ms"] as? Double,
+                    inputTokens: item["input_tokens"] as? Int,
+                    outputTokens: item["output_tokens"] as? Int,
+                    imagePath: item["image_path"] as? String,
+                    isStreaming: false
+                )
+            }
+
+        case "tool_event":
+            if let reqId = json["id"] as? Int,
+               let activeReqId = activeChatRequestId,
+               reqId != activeReqId {
+                return
+            }
+            let phase = json["phase"] as? String ?? ""
+            let tool = json["tool"] as? String ?? ""
+            if phase == "start" {
+                activeToolName = tool
+                if let msgId = activeChatMessageId,
+                   let idx = messages.firstIndex(where: { $0.id == msgId }),
+                   messages[idx].text.contains("<tool") || messages[idx].text.contains("\"tool\"") {
+                    messages[idx].text = ""
+                }
+            } else if phase == "end" {
+                activeToolName = nil
             }
 
         case "token":
@@ -297,6 +361,10 @@ final class HarnessClient {
                 return
             }
             isGenerating = false
+            activeToolName = nil
+            if let tid = json["thread_id"] as? String {
+                activeThreadId = tid
+            }
             let reply = json["reply"] as? String ?? ""
             let provider = json["provider"] as? String
             let model = json["model"] as? String
@@ -354,6 +422,7 @@ final class HarnessClient {
         case "error":
             let errMsg = json["error"] as? String ?? "Unknown error"
             isGenerating = false
+            activeToolName = nil
             isBenchmarking = false
             isRunningSkill = false
             if let msgId = activeChatMessageId,
@@ -439,11 +508,47 @@ final class HarnessClient {
 
     func clearSession() {
         messages.removeAll()
+        activeThreadId = nil
         sendCommand(["cmd": "clear_session"])
+    }
+
+    func newThread() {
+        messages.removeAll()
+        activeThreadId = nil
+        sendCommand(["cmd": "new_thread"])
+    }
+
+    func loadThread(_ id: String) {
+        guard !isGenerating else { return }
+        sendCommand(["cmd": "load_thread", "thread_id": id])
+    }
+
+    func deleteThread(_ id: String) {
+        if activeThreadId == id {
+            messages.removeAll()
+            activeThreadId = nil
+        }
+        sendCommand(["cmd": "delete_thread", "thread_id": id])
+    }
+
+    func saveTelegram(token: String, allowedIds: String) {
+        sendCommand([
+            "cmd": "save_telegram",
+            "token": token,
+            "allowed_user_ids": allowedIds,
+        ])
+    }
+
+    func toggleTelegram(start: Bool) {
+        sendCommand([
+            "cmd": "telegram_control",
+            "action": start ? "start" : "stop",
+        ])
     }
 
     func resetMemory() {
         messages.removeAll()
+        activeThreadId = nil
         lastTotalTokens = 0
         lastLatencyMs = nil
         sendCommand(["cmd": "reset_memory"])
