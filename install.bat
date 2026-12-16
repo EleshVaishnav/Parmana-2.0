@@ -1,6 +1,6 @@
 @echo off
 setlocal enabledelayedexpansion
-echo ^> Parmana 2.0 installer
+echo ^> Parmana installer
 
 :: Python check
 where python >nul 2>&1
@@ -23,7 +23,7 @@ if exist "main.py" if exist "requirements.txt" (
     cd Parmana-2.0
     git pull -q
 ) else (
-    echo ^> Cloning Parmana 2.0...
+    echo ^> Cloning Parmana...
     git clone -q https://github.com/EleshVaishnav/Parmana-2.0.git
     cd Parmana-2.0
 )

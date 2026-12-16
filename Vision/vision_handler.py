@@ -1,5 +1,5 @@
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║           PARMANA 2.0 — Vision Handler                          ║
+# ║           PARMANA — Vision Handler                              ║
 # ║  Image analysis routed to vision-capable providers.             ║
 # ║  Tesseract OCR fallback for providers without vision support.   ║
 # ╚══════════════════════════════════════════════════════════════════╝

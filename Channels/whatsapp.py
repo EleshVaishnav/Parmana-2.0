@@ -1,5 +1,5 @@
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║           PARMANA 2.0 — Channel: WhatsApp                       ║
+# ║           PARMANA — Channel: WhatsApp                           ║
 # ║  Meta Cloud API webhook handler.                                ║
 # ║  Receives messages, routes to Agent, sends replies.             ║
 # ║  Runs as an async HTTP server (no framework dependency).        ║

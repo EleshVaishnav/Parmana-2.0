@@ -1,5 +1,5 @@
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║           PARMANA 2.0 — Entry Point                             ║
+# ║           PARMANA — Entry Point                                 ║
 # ║  CLI interface + channel launcher.                              ║
 # ║  Run: python main.py [--provider X] [--model Y] [--channel Z]  ║
 # ╚══════════════════════════════════════════════════════════════════╝
@@ -79,7 +79,7 @@ console = Console(theme=_THEME, highlight=False)
 # ── Typer App ─────────────────────────────────────────────────────────────────
 app = typer.Typer(
     name="parmana",
-    help="Parmana 2.0 — multi-provider AI assistant.",
+    help="Parmana — multi-provider AI assistant.",
     add_completion=False,
     pretty_exceptions_show_locals=False,
 )
@@ -97,7 +97,7 @@ async def _repl(
 ):
     """Interactive REPL loop."""
     console.print(
-        f"[banner]Parmana 2.0[/banner] [meta]·[/meta] "
+        f"[banner]Parmana[/banner] [meta]·[/meta] "
         f"[provider]{agent._default_provider}[/provider] [meta]·[/meta] "
         f"[tool]{', '.join(agent.skills) or 'none'}[/tool]\n"
         "[meta]Type /menu for arrow-key options, /help for commands, /exit to quit.[/meta]"
@@ -301,7 +301,7 @@ async def _run_interactive_menu(agent: Agent) -> bool:
     """Arrow-key action menu. Returns True to enter/stay in chat REPL, False to exit."""
     while True:
         choice = select_option(
-            "Parmana 2.0",
+            "Parmana",
             [
                 ("chat", f"Start Chat ({agent._default_provider})"),
                 ("setup", "Setup Provider & API Key"),
@@ -489,7 +489,7 @@ def default_main(
     prompt_symbol: str      = typer.Option("▸",   "--symbol", help="CLI prompt symbol."),
     config:   str           = typer.Option("config.yaml", "--config", "-c"),
 ):
-    """Parmana 2.0 — multi-provider AI assistant (defaults to interactive CLI)."""
+    """Parmana — multi-provider AI assistant (defaults to interactive CLI)."""
     if ctx.invoked_subcommand is None:
         _start_cli(
             provider=provider,
@@ -594,7 +594,7 @@ async def _run_demo_showcase(agent: Agent, live: bool = False) -> None:
     from LLM_Gateway.provider_router import BaseAdapter, Message, ProviderResponse, ProviderRouter
 
     console.print(
-        f"[banner]Parmana 2.0 — AI Harness Demo[/banner]\n"
+        f"[banner]Parmana — AI Harness Demo[/banner]\n"
         f"[meta]Loaded providers:[/meta] [provider]{len(agent.providers)}[/provider]  "
         f"[meta]Active skills:[/meta] [tool]{', '.join(agent.skills)}[/tool]\n"
     )
@@ -719,7 +719,7 @@ async def _run_bench_suite(
             return name, "-", "-", "-", "ERR", escape(str(e)[:48])
 
     results = await asyncio.gather(*(_probe(n) for n in target_names))
-    table = Table(title=f"Parmana 2.0 — Provider Benchmark ({'sim' if sim else 'live'})")
+    table = Table(title=f"Parmana — Provider Benchmark ({'sim' if sim else 'live'})")
     table.add_column("Provider", style="cyan")
     table.add_column("Model", style="white")
     table.add_column("Latency (ms)", justify="right", style="green")

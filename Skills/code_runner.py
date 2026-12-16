@@ -1,5 +1,5 @@
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║           PARMANA 2.0 — Skill: Sandboxed Code Runner            ║
+# ║           PARMANA — Skill: Sandboxed Code Runner                ║
 # ║  Runs Python snippets in an isolated temp dir with stripped env  ║
 # ║  and strict timeout (optional Docker isolation when enabled).    ║
 # ╚══════════════════════════════════════════════════════════════════╝

@@ -1,5 +1,5 @@
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║           PARMANA 2.0 — Session Memory (Short-Term)             ║
+# ║           PARMANA — Session Memory (Short-Term)                 ║
 # ║  Rolling in-RAM conversation window. No persistence.            ║
 # ║  Wiped on process exit. Long-term recall → vector_memory.py     ║
 # ╚══════════════════════════════════════════════════════════════════╝

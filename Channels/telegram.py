@@ -1,5 +1,5 @@
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║           PARMANA 2.0 — Channel: Telegram                       ║
+# ║           PARMANA — Channel: Telegram                           ║
 # ║  Async Telegram bot via python-telegram-bot v21.                ║
 # ║  Wired directly to Agent. Supports text, images, commands.      ║
 # ╚══════════════════════════════════════════════════════════════════╝
@@ -138,7 +138,7 @@ class TelegramChannel:
             return await _deny(update)
         status = self._agent.status()
         text = (
-            f"*Parmana 2.0* online.\n"
+            f"*Parmana* online.\n"
             f"Provider: `{status['provider']}`\n"
             f"Skills: `{', '.join(status['skills']) or 'none'}`\n\n"
             f"Send a message to begin. /help for commands."

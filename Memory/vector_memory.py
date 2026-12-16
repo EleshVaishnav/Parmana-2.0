@@ -1,5 +1,5 @@
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║           PARMANA 2.0 — Vector Memory (Long-Term)               ║
+# ║           PARMANA — Vector Memory (Long-Term)                   ║
 # ║  ChromaDB + sentence-transformers for semantic recall.          ║
 # ║  Persists across sessions. Auto-chunks long content.            ║
 # ╚══════════════════════════════════════════════════════════════════╝

@@ -1,5 +1,5 @@
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║           PARMANA 2.0 — Agent Brain Loop                         ║
+# ║           PARMANA — Agent Brain Loop                             ║
 # ║  Orchestrates: prompt → LLM → tool calls → response              ║
 # ║  Supports streaming, multi-turn tool use, vision routing.        ║
 # ╚══════════════════════════════════════════════════════════════════╝

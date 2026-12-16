@@ -1,5 +1,5 @@
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║           PARMANA 2.0 — Skill: Calculator                       ║
+# ║           PARMANA — Skill: Calculator                           ║
 # ║  Symbolic math via SymPy + safe numeric eval fallback.          ║
 # ║  Self-registers into the global registry on import.             ║
 # ╚══════════════════════════════════════════════════════════════════╝

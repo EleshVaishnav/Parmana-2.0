@@ -1,5 +1,5 @@
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║           PARMANA 2.0 — Skill: Web Search                       ║
+# ║           PARMANA — Skill: Web Search                           ║
 # ║  DuckDuckGo search. No API key required.                        ║
 # ║  Self-registers into the global registry on import.             ║
 # ╚══════════════════════════════════════════════════════════════════╝

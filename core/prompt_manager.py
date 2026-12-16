@@ -1,5 +1,5 @@
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║           PARMANA 2.0 — Prompt Manager                          ║
+# ║           PARMANA — Prompt Manager                              ║
 # ║  Assembles the final system prompt each turn by injecting:      ║
 # ║    - Vector memory recall                                       ║
 # ║    - Session history summary                                    ║

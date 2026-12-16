@@ -1,4 +1,4 @@
-# Parmana 2.0
+# Parmana
 
 > A "no-filler" multi-provider AI assistant. 25+ LLM providers, persistent memory, tool calling, vision — all wired into a single CLI.
 
@@ -216,7 +216,7 @@ result = await agent.run(user_input="what's in this chart?", image="chart.png")
 ## Project Structure
 
 ```
-Parmana 2.0/
+Parmana/
 ├── main.py                  ← Entry point + CLI REPL
 ├── config.yaml              ← All runtime settings
 ├── env.example              ← API keys template

@@ -1,5 +1,5 @@
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║           PARMANA 2.0 — LLM Gateway / Provider Router           ║
+# ║           PARMANA — LLM Gateway / Provider Router               ║
 # ║  Unified interface over 25+ providers.                          ║
 # ║  All adapters return the same ProviderResponse dataclass.       ║
 # ╚══════════════════════════════════════════════════════════════════╝

@@ -1,4 +1,4 @@
-"""Lightweight zero-dependency arrow-key terminal selector for Parmana 2.0."""
+"""Lightweight zero-dependency arrow-key terminal selector for Parmana."""
 
 from __future__ import annotations
 

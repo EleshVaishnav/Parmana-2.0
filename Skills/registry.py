@@ -1,5 +1,5 @@
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║           PARMANA 2.0 — Skills Registry                         ║
+# ║           PARMANA — Skills Registry                             ║
 # ║  Central tool manager. Registers, validates, and executes       ║
 # ║  skills. Produces the tool manifest for the agent brain.        ║
 # ╚══════════════════════════════════════════════════════════════════╝

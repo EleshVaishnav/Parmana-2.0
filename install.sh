@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-echo "▸ Parmana 2.0 installer"
+echo "▸ Parmana installer"
 
 # Pick a compatible Python (prefer 3.12 / 3.11 / 3.13 / 3.10 for widest wheel support)
 PYTHON_BIN=""
@@ -31,7 +31,7 @@ elif [ -d "Parmana-2.0" ]; then
   echo "▸ Directory exists — pulling latest..."
   cd Parmana-2.0 && git pull -q
 else
-  echo "▸ Cloning Parmana 2.0..."
+  echo "▸ Cloning Parmana..."
   git clone -q https://github.com/EleshVaishnav/Parmana-2.0.git
   cd Parmana-2.0
 fi
@@ -74,7 +74,7 @@ if [ -f "parmana.sh" ]; then
 fi
 
 echo ""
-echo "✓ Ready! Start Parmana 2.0:"
+echo "✓ Ready! Start Parmana:"
 echo "  ./parmana.sh   (or: parmana)"
 echo ""
 echo "Optional full stack (ChromaDB vector memory, Telegram, extra cloud SDKs):"

@@ -1,5 +1,5 @@
 # ╔══════════════════════════════════════════════════════════════════╗
-# ║           PARMANA 2.0 — MCP Server Bridge                       ║
+# ║           PARMANA — MCP Server Bridge                           ║
 # ║  Bridges external Model Context Protocol (MCP) tools into       ║
 # ║  Parmana's Skills.registry via stdio JSON-RPC 2.0.              ║
 # ╚══════════════════════════════════════════════════════════════════╝
@@ -118,7 +118,7 @@ class MCPStdioClient:
             {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {},
-                "clientInfo": {"name": "parmana-2.0", "version": "2.0"},
+                "clientInfo": {"name": "parmana", "version": "1.0"},
             },
         )
         await self._notify("notifications/initialized", {})
