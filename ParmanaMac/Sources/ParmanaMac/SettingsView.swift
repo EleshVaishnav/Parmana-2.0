@@ -124,7 +124,7 @@ private struct HarnessSettingsTab: View {
                 ))
                 .tint(EleshTheme.neon)
 
-                LabeledContent("Parmana Folder") {
+                LabeledContent("Pramāṇa Folder") {
                     HStack {
                         Text(client.repoPath)
                             .font(.caption.monospaced())

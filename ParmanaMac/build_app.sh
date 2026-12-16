@@ -68,9 +68,9 @@ cat > "$INSTALL_APP/Contents/Info.plist" <<EOF
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>Parmana</string>
+  <string>Pramāṇa</string>
   <key>CFBundleDisplayName</key>
-  <string>Parmana</string>
+  <string>Pramāṇa</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>

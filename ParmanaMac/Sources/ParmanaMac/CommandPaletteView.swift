@@ -36,7 +36,7 @@ struct CommandPaletteView: View {
                 client.runBench(sim: true)
             },
             PaletteAction(title: "Run Python Sandbox Self-Test", subtitle: "Verify isolated run_python skill", icon: "terminal", badge: "SKILL") {
-                client.runSkill("run_python", args: ["code": "import sys; print('Parmana Sandbox OK · Python', sys.version.split()[0])"])
+                client.runSkill("run_python", args: ["code": "import sys; print('Pramāṇa Sandbox OK · Python', sys.version.split()[0])"])
             },
         ]
 

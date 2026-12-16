@@ -237,7 +237,7 @@ final class HarnessClient {
             self.stderrPipe = errPipe
         } catch {
             self.isConnecting = false
-            self.connectionError = "Could not start Parmana bridge: \(error.localizedDescription)"
+            self.connectionError = "Could not start Pramāṇa bridge: \(error.localizedDescription)"
         }
     }
 

@@ -1,4 +1,4 @@
-# Parmana
+# Pramāṇa
 
 > A "no-filler" multi-provider AI assistant. 25+ LLM providers, persistent memory, tool calling, vision — all wired into a single CLI.
 
@@ -110,7 +110,7 @@ All 25+ providers are supported out of the box. Set the relevant key(s) in `.env
 
 ### Task-based routing
 
-Set in `config.yaml`. Parmana auto-selects the best provider per task type:
+Set in `config.yaml`. Pramāṇa auto-selects the best provider per task type:
 
 ```yaml
 routing:
@@ -125,7 +125,7 @@ routing:
 
 ### Fallback chain
 
-If a provider fails, Parmana automatically tries the next one:
+If a provider fails, Pramāṇa automatically tries the next one:
 
 ```yaml
 fallback_chain: [openai, anthropic, groq, openrouter, ollama]

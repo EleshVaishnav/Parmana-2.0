@@ -172,7 +172,7 @@ def mac_action(
         return f"mac_action '{act}' requires macOS."
 
     if act == "notify":
-        title = _escape_applescript(target or "Parmana")
+        title = _escape_applescript(target or "Pramāṇa")
         body = _escape_applescript(value or target or "Done")
         subprocess.run(
             ["osascript", "-e", f'display notification "{body}" with title "{title}"'],
@@ -196,7 +196,7 @@ def mac_action(
         return f"Launched app: {app_name}"
 
     if act == "create_note":
-        title = _escape_applescript(target or "Parmana Note")
+        title = _escape_applescript(target or "Pramāṇa Note")
         body_html = _escape_applescript((value or "").replace("\n", "<br>"))
         script = (
             'tell application "Notes"\n'
@@ -215,7 +215,7 @@ def mac_action(
             res2 = subprocess.run(["osascript", "-e", fallback], capture_output=True, text=True, timeout=10)
             if res2.returncode != 0:
                 return f"Notes error: {res2.stderr.strip()}"
-        return f"Created Apple Note: {target or 'Parmana Note'}"
+        return f"Created Apple Note: {target or 'Pramāṇa Note'}"
 
     if act == "list_notes":
         script = (

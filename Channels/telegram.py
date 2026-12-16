@@ -147,7 +147,7 @@ class TelegramChannel:
             return await _deny(update)
         status = self._agent.status()
         text = (
-            f"*Parmana* online.\n"
+            f"*Pramāṇa* online.\n"
             f"Provider: `{status['provider']}`\n"
             f"Skills: `{', '.join(status['skills']) or 'none'}`\n\n"
             f"Send a message to begin. /help for commands."
@@ -231,7 +231,7 @@ class TelegramChannel:
         if not _is_allowed(update):
             return await _deny(update)
         text = (
-            "*Parmana Commands*\n\n"
+            "*Pramāṇa Commands*\n\n"
             "/start — status\n"
             "/new — clear session\n"
             "/status — detailed agent status\n"

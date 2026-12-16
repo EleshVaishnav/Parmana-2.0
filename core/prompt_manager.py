@@ -69,7 +69,7 @@ class PromptManager:
         if not path.exists():
             logger.warning(f"system_prompt.txt not found at {path} — using bare minimum.")
             return (
-                "You are Parmana, a technical assistant.\n\n"
+                "You are Pramāṇa, a technical assistant.\n\n"
                 "{memory_context}\n{session_history}\n"
                 "{available_tools}\n{current_datetime}\n"
                 "{active_provider} / {active_model}"

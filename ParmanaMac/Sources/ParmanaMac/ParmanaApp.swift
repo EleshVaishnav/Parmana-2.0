@@ -6,7 +6,7 @@ struct ParmanaApp: App {
     @State private var client = HarnessClient()
 
     var body: some Scene {
-        WindowGroup("Parmana — by Elesh") {
+        WindowGroup("Pramāṇa — by Elesh") {
             ZStack {
                 NavigationSplitView {
                     SidebarView(client: client)

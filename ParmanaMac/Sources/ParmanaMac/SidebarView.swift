@@ -18,7 +18,7 @@ struct SidebarView: View {
                 Circle()
                     .fill(statusColor)
                     .frame(width: 8, height: 8)
-                Text("PARMANA")
+                Text("PRAMĀṆA")
                     .font(.system(size: 14, weight: .bold, design: .monospaced))
                     .foregroundStyle(EleshTheme.text)
                 Spacer()

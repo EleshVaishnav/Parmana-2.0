@@ -18,7 +18,7 @@ struct SetupSheet: View {
                     .font(.title2)
                     .foregroundStyle(EleshTheme.neon)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("PARMANA // SETUP")
+                    Text("PRAMĀṆA // SETUP")
                         .font(.title3.monospaced().bold())
                         .foregroundStyle(EleshTheme.neon)
                     Text("Pick your AI provider and save your API key locally into .env")

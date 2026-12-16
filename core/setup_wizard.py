@@ -153,7 +153,7 @@ def run_setup_wizard(
     out = console or Console(highlight=False)
     pick_fn = selector or select_option
 
-    out.print("[bold]Parmana Setup[/bold] [dim]— choose your provider and API key[/dim]")
+    out.print("[bold]Pramāṇa Setup[/bold] [dim]— choose your provider and API key[/dim]")
     options = [(pid, label) for pid, label, _, _ in PROVIDER_SPECS]
     provider = pick_fn("Step 1/2 · Select Provider", options)
     if not provider:

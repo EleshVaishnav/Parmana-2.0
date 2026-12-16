@@ -140,7 +140,7 @@ struct ChatView: View {
             Spacer(minLength: 90)
 
             VStack(spacing: 6) {
-                Text("Parmana")
+                Text("Pramāṇa")
                     .font(.system(size: 32, weight: .bold, design: .rounded))
                     .foregroundStyle(EleshTheme.text)
                 Text("Har Bar Naya · by Elesh")
@@ -202,7 +202,7 @@ struct ChatView: View {
                 .padding(.bottom, 5)
                 .help("Attach image")
 
-                TextField("Message Parmana…", text: $draft, axis: .vertical)
+                TextField("Message Pramāṇa…", text: $draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.body)
                     .foregroundStyle(EleshTheme.text)
