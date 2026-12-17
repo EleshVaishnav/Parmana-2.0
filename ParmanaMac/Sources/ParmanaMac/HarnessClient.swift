@@ -455,6 +455,19 @@ final class HarnessClient {
                 }
             }
 
+        case "cancelled":
+            isGenerating = false
+            activeToolName = nil
+            if let msgId = activeChatMessageId,
+               let idx = messages.firstIndex(where: { $0.id == msgId }) {
+                messages[idx].isStreaming = false
+                if messages[idx].text.isEmpty {
+                    messages[idx].text = "Cancelled."
+                }
+            }
+            activeChatMessageId = nil
+            activeChatRequestId = nil
+
         case "error":
             let errMsg = json["error"] as? String ?? "Unknown error"
             isGenerating = false
@@ -510,6 +523,11 @@ final class HarnessClient {
             cmd["image"] = imagePath
         }
         activeChatRequestId = sendCommand(cmd)
+    }
+
+    func cancelGeneration() {
+        guard isGenerating else { return }
+        sendCommand(["cmd": "cancel"])
     }
 
     func regenerateLast() {

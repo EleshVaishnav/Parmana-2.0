@@ -414,6 +414,39 @@ class Agent:
         Falls back to non-streaming if provider doesn't support it.
         """
         full_text = ""
+        pending_buf = ""
+        suppress_tool_stream = False
+
+        def _maybe_emit(chunk_delta: str) -> None:
+            nonlocal pending_buf, suppress_tool_stream
+            if suppress_tool_stream:
+                return
+            combined = pending_buf + chunk_delta
+            stripped = combined.lstrip()
+            # If output starts like an XML or JSON tool call, buffer/suppress instead of flickering raw markup
+            if not stripped:
+                pending_buf = combined
+                return
+            if stripped.startswith(("<tool", "<tool ")) or stripped.startswith('{"tool'):
+                suppress_tool_stream = True
+                pending_buf = ""
+                return
+            if any(
+                tag.startswith(stripped) and len(stripped) < len(tag)
+                for tag in ("<tool", '{"tool":')
+            ):
+                pending_buf = combined
+                return
+            idx = combined.find("<tool")
+            if idx != -1:
+                if idx > 0:
+                    on_token(combined[:idx])
+                suppress_tool_stream = True
+                pending_buf = ""
+                return
+            pending_buf = ""
+            on_token(combined)
+
         try:
             stream = await self._router.chat(
                 messages=messages,
@@ -424,10 +457,14 @@ class Agent:
             )
             async for chunk in stream:
                 if chunk.delta:
-                    on_token(chunk.delta)
                     full_text += chunk.delta
+                    _maybe_emit(chunk.delta)
+            if pending_buf and not suppress_tool_stream:
+                on_token(pending_buf)
             return full_text, 0, 0  # token counts not available mid-stream
 
+        except asyncio.CancelledError:
+            raise
         except Exception as e:
             logger.debug(f"Streaming failed ({type(e).__name__}), falling back to non-stream")
             resp = await self._router.chat(
@@ -437,7 +474,8 @@ class Agent:
                 task=task,
                 stream=False,
             )
-            on_token(resp.text)
+            if not _parse_tool_calls(resp.text):
+                on_token(resp.text)
             return resp.text, resp.input_tokens, resp.output_tokens
 
     # ── Vision Turn ───────────────────────────────────────────────────────────

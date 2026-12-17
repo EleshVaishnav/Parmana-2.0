@@ -692,11 +692,31 @@ class ProviderRouter:
         self._cfg = load_config(config_path)
 
         self._providers: dict[str, BaseAdapter] = {}
+        self._provider_specs: dict[str, tuple[type[BaseAdapter], dict]] = {}
         self._routing: dict[str, str] = self._cfg.get("routing", {})
         self._fallback_chain: list[str] = self._cfg.get("fallback_chain", [])
         self._default: str = self._cfg["app"]["default_provider"]
 
         self._load_providers()
+
+    def _init_single_provider(self, name: str) -> Optional[BaseAdapter]:
+        if name in self._providers:
+            return self._providers[name]
+        spec = getattr(self, "_provider_specs", {}).get(name)
+        if not spec:
+            return None
+        adapter_cls, pcfg = spec
+        try:
+            adapter = adapter_cls(name, pcfg)
+            self._providers[name] = adapter
+            logger.debug(f"Loaded provider: {name} ({adapter_cls.__name__})")
+            return adapter
+        except ImportError as e:
+            logger.debug(f"Optional SDK missing for provider '{name}': {e}")
+        except Exception as e:
+            logger.warning(f"Failed to init provider '{name}': {e}")
+        self._provider_specs.pop(name, None)
+        return None
 
     def _load_providers(self):
         for name, pcfg in self._cfg.get("providers", {}).items():
@@ -707,18 +727,16 @@ class ProviderRouter:
             if not adapter_cls:
                 logger.warning(f"Unknown adapter '{adapter_cls_name}' for provider '{name}' — skipping")
                 continue
-            try:
-                self._providers[name] = adapter_cls(name, pcfg)
-                logger.debug(f"Loaded provider: {name} ({adapter_cls_name})")
-            except ImportError as e:
-                logger.debug(f"Optional SDK missing for provider '{name}': {e}")
-            except Exception as e:
-                logger.warning(f"Failed to init provider '{name}': {e}")
+            self._provider_specs[name] = (adapter_cls, pcfg)
+
+        if self._default in self._provider_specs:
+            self._init_single_provider(self._default)
 
     def get(self, provider: str) -> BaseAdapter:
-        if provider not in self._providers:
+        adapter = self._providers.get(provider) or self._init_single_provider(provider)
+        if adapter is None:
             raise ValueError(f"Provider '{provider}' not loaded. Check config + env keys.")
-        return self._providers[provider]
+        return adapter
 
     def route(self, task: str) -> BaseAdapter:
         """Return adapter for a named task (code, reasoning, fast, etc.)"""
@@ -726,7 +744,11 @@ class ProviderRouter:
         return self.get(provider_name)
 
     def list_providers(self) -> list[str]:
-        return list(self._providers.keys())
+        names = list(self._providers.keys())
+        for k in getattr(self, "_provider_specs", {}):
+            if k not in self._providers:
+                names.append(k)
+        return names
 
     async def chat(
         self,
@@ -765,8 +787,9 @@ class ProviderRouter:
                 "xai": "XAI_API_KEY",
                 "fireworks": "FIREWORKS_API_KEY",
             }
+            available = set(self.list_providers())
             for fb in self._fallback_chain:
-                if fb in chain or fb not in self._providers:
+                if fb in chain or fb not in available:
                     continue
                 # In real configs, skip cloud fallbacks that only have placeholder/missing keys
                 if self._cfg and fb in key_map and is_placeholder_value(os.getenv(key_map[fb])):
@@ -777,7 +800,7 @@ class ProviderRouter:
         last_error = None
         for provider_name in chain:
             try:
-                adp = self._providers[provider_name]
+                adp = self.get(provider_name)
                 logger.debug(f"Trying provider: {provider_name}")
                 result = await adp.chat(messages, model=model, stream=stream, **kwargs)
                 return result

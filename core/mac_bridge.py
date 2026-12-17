@@ -32,6 +32,8 @@ class BridgeState:
     active_thread_id: Optional[str] = None
     telegram_proc: Optional[subprocess.Popen] = None
     scheduler: Optional[RoutineScheduler] = None
+    active_chat_task: Optional[asyncio.Task] = None
+    active_chat_req_id: Any = None
 
     def telegram_running(self) -> bool:
         return self.telegram_proc is not None and self.telegram_proc.poll() is None
@@ -502,6 +504,8 @@ async def handle_command(
             return
 
         raise ValueError(f"Unknown command: {cmd}")
+    except asyncio.CancelledError:
+        _emit({"event": "cancelled", "id": req_id})
     except Exception as e:
         _emit({"event": "error", "id": req_id, "error": str(e)})
 
@@ -515,11 +519,21 @@ async def run_bridge_loop(config_path: str = "config.yaml", env_path: str = ".en
     _emit(build_status_payload(agent, env_path=env_path, state=state))
     _emit_threads(state)
 
+    async def _post_warmup_status() -> None:
+        vec = getattr(agent, "_vector", None)
+        ev = getattr(vec, "_ready_event", None)
+        if ev is not None and not ev.is_set():
+            await asyncio.to_thread(ev.wait, 10.0)
+            _emit(build_status_payload(agent, env_path=env_path, state=state))
+
+    warmup_task = asyncio.create_task(_post_warmup_status())
     loop = asyncio.get_running_loop()
     try:
         while True:
             line = await loop.run_in_executor(None, sys.stdin.readline)
             if not line:
+                if state.active_chat_task and not state.active_chat_task.done():
+                    await state.active_chat_task
                 break
             raw = line.strip()
             if not raw:
@@ -529,7 +543,29 @@ async def run_bridge_loop(config_path: str = "config.yaml", env_path: str = ".en
             except json.JSONDecodeError as e:
                 _emit({"event": "error", "error": f"Invalid JSON: {e}"})
                 continue
+
+            cmd = req.get("cmd", "")
+            if cmd == "cancel":
+                if state.active_chat_task and not state.active_chat_task.done():
+                    state.active_chat_task.cancel()
+                else:
+                    _emit({"event": "cancelled", "id": req.get("id")})
+                continue
+
+            if cmd == "chat":
+                if state.active_chat_task and not state.active_chat_task.done():
+                    await state.active_chat_task
+                state.active_chat_req_id = req.get("id")
+                state.active_chat_task = asyncio.create_task(
+                    handle_command(agent, req, env_path=env_path, state=state)
+                )
+                continue
+
             await handle_command(agent, req, env_path=env_path, state=state)
     finally:
+        if not warmup_task.done():
+            warmup_task.cancel()
+        if state.active_chat_task and not state.active_chat_task.done():
+            state.active_chat_task.cancel()
         scheduler.stop()
         state.stop_telegram()

@@ -6,6 +6,7 @@ struct ChatView: View {
     @Bindable var client: HarnessClient
     @State private var draft = ""
     @State private var attachedImagePath: String?
+    @State private var attachedFilePath: String?
     @State private var isDropTargeted = false
 
     var body: some View {
@@ -81,7 +82,7 @@ struct ChatView: View {
                             Image(systemName: "photo.badge.plus")
                                 .font(.largeTitle)
                                 .foregroundStyle(EleshTheme.neon)
-                            Text("Drop image for Vision / OCR")
+                            Text("Drop image or file to attach")
                                 .font(.headline)
                                 .foregroundStyle(EleshTheme.neon)
                         }
@@ -208,9 +209,32 @@ struct ChatView: View {
                 .clipShape(Capsule())
             }
 
+            if let file = attachedFilePath {
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.text.fill")
+                        .font(.caption)
+                        .foregroundStyle(EleshTheme.neon)
+                    Text((file as NSString).lastPathComponent)
+                        .font(.caption)
+                        .foregroundStyle(EleshTheme.text)
+                        .lineLimit(1)
+                    Button {
+                        attachedFilePath = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(EleshTheme.muted)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(EleshTheme.bg3)
+                .clipShape(Capsule())
+            }
+
             HStack(alignment: .bottom, spacing: 10) {
                 Button {
-                    pickImage()
+                    pickAttachment()
                 } label: {
                     Image(systemName: "plus.circle")
                         .font(.system(size: 20))
@@ -218,7 +242,7 @@ struct ChatView: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.bottom, 5)
-                .help("Attach image")
+                .help("Attach image or code/text file")
 
                 TextField("Message Pramāṇa…", text: $draft, axis: .vertical)
                     .textFieldStyle(.plain)
@@ -230,22 +254,27 @@ struct ChatView: View {
                         submit()
                     }
 
-                Button {
-                    submit()
-                } label: {
-                    if client.isGenerating {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(EleshTheme.neon)
-                            .frame(width: 28, height: 28)
-                    } else {
+                if client.isGenerating {
+                    Button {
+                        client.cancelGeneration()
+                    } label: {
+                        Image(systemName: "stop.circle.fill")
+                            .font(.system(size: 26))
+                            .foregroundStyle(EleshTheme.danger)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Stop generating")
+                } else {
+                    Button {
+                        submit()
+                    } label: {
                         Image(systemName: "arrow.up.circle.fill")
                             .font(.system(size: 26))
                             .foregroundStyle(canSend ? EleshTheme.neon : EleshTheme.muted.opacity(0.5))
                     }
+                    .buttonStyle(.plain)
+                    .disabled(!canSend || client.isConnecting)
                 }
-                .buttonStyle(.plain)
-                .disabled(!canSend || client.isGenerating || client.isConnecting)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -261,25 +290,42 @@ struct ChatView: View {
     }
 
     private var canSend: Bool {
-        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || attachedImagePath != nil
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || attachedImagePath != nil || attachedFilePath != nil
     }
 
     private func submit() {
-        let text = draft
+        var text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let img = attachedImagePath
-        guard (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || img != nil), !client.isGenerating else { return }
+        let file = attachedFilePath
+        guard (!text.isEmpty || img != nil || file != nil), !client.isGenerating else { return }
+        if let file {
+            let fname = (file as NSString).lastPathComponent
+            if let contents = try? String(contentsOfFile: file, encoding: .utf8) {
+                let snippet = String(contents.prefix(6000))
+                let promptPrefix = text.isEmpty ? "Explain or review this file:" : text
+                text = "\(promptPrefix)\n\nFile: \(file) (\(fname))\n```\n\(snippet)\n```"
+            } else {
+                text = (text.isEmpty ? "Inspect file:" : text) + "\nPath: \(file)"
+            }
+        }
         draft = ""
         attachedImagePath = nil
+        attachedFilePath = nil
         client.sendMessage(text, imagePath: img)
     }
 
-    private func pickImage() {
+    private func pickAttachment() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.png, .jpeg, .webP, .gif]
+        panel.allowedContentTypes = [.png, .jpeg, .webP, .gif, .plainText, .sourceCode, .json, .yaml]
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url {
-            attachedImagePath = url.path
+            let ext = url.pathExtension.lowercased()
+            if ["png", "jpg", "jpeg", "webp", "gif"].contains(ext) {
+                attachedImagePath = url.path
+            } else {
+                attachedFilePath = url.path
+            }
         }
     }
 
@@ -291,9 +337,11 @@ struct ChatView: View {
             guard let data = item as? Data,
                   let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
             let ext = url.pathExtension.lowercased()
-            if ["png", "jpg", "jpeg", "webp", "gif"].contains(ext) {
-                Task { @MainActor in
+            Task { @MainActor in
+                if ["png", "jpg", "jpeg", "webp", "gif"].contains(ext) {
                     self.attachedImagePath = url.path
+                } else {
+                    self.attachedFilePath = url.path
                 }
             }
         }
