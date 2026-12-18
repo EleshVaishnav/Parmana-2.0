@@ -25,6 +25,11 @@ struct SettingsView: View {
                     Label("Routines", systemImage: "clock.arrow.2.circlepath")
                 }
 
+            WorkspaceSettingsTab(client: client)
+                .tabItem {
+                    Label("SOUL & Heartbeat", systemImage: "doc.text.fill")
+                }
+
             BenchmarkSettingsTab(client: client)
                 .tabItem {
                     Label("Benchmark", systemImage: "gauge.with.dots.needle.67percent")
@@ -327,5 +332,67 @@ private struct RoutinesSettingsTab: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+private struct WorkspaceSettingsTab: View {
+    @Bindable var client: HarnessClient
+    @State private var selectedFile = "SOUL.md"
+    @State private var draft = ""
+    @State private var savedBanner = false
+
+    var body: some View {
+        Form {
+            Section("OpenClaw Workspace (~/.parmana/workspace/)") {
+                Picker("File", selection: $selectedFile) {
+                    Text("SOUL.md").tag("SOUL.md")
+                    Text("USER.md").tag("USER.md")
+                    Text("HEARTBEAT.md").tag("HEARTBEAT.md")
+                }
+                .pickerStyle(.segmented)
+
+                TextEditor(text: $draft)
+                    .font(.caption.monospaced())
+                    .frame(height: 220)
+                    .padding(4)
+                    .background(EleshTheme.bg)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(EleshTheme.border))
+
+                HStack {
+                    if savedBanner {
+                        Label("Saved", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(EleshTheme.neon)
+                            .font(.caption.monospaced())
+                    }
+                    Spacer()
+                    if selectedFile == "HEARTBEAT.md" {
+                        Button("Run Heartbeat Now") {
+                            client.runHeartbeatNow()
+                        }
+                    }
+                    Button("Save \(selectedFile)") {
+                        client.saveWorkspace(file: selectedFile, content: draft)
+                        savedBanner = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(EleshTheme.neonDim)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { syncDraft() }
+        .onChange(of: selectedFile) { _, _ in
+            savedBanner = false
+            syncDraft()
+        }
+    }
+
+    private func syncDraft() {
+        switch selectedFile {
+        case "USER.md": draft = client.status.userMd
+        case "HEARTBEAT.md": draft = client.status.heartbeatMd
+        default: draft = client.status.soulMd
+        }
     }
 }

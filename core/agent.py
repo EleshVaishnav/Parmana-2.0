@@ -19,6 +19,7 @@ import yaml
 from core.config_loader import load_config
 from core.prompt_manager import PromptManager
 from core.verifier import ConsensusVerifier, ProofReceipt
+from core.workspace import AgentWorkspace
 from LLM_Gateway.provider_router import Message, ProviderResponse, ProviderRouter
 from Memory.session_memory import SessionMemory
 from Memory.user_memory import UserProfileMemory
@@ -169,7 +170,7 @@ class Agent:
         self._show_provider: bool = cli_cfg.get("show_provider", True)
         self._show_tokens: bool = cli_cfg.get("show_tokens", False)
 
-        self._max_tool_rounds: int = 5       # prevent infinite tool loops
+        self._max_tool_rounds: int = 12      # multi-step autonomous execution loop
         self._max_response_tokens: int = 4096
 
         # Core components
@@ -180,10 +181,12 @@ class Agent:
         )
         self._vector   = VectorMemory(config_path)
         self._user_memory = UserProfileMemory()
+        self._workspace = AgentWorkspace()
         self._prompt   = PromptManager(
             session=self._session,
             vector=self._vector,
             user_memory=self._user_memory,
+            workspace=self._workspace,
         )
         self._vision   = VisionHandler()
         self._registry = registry or default_registry

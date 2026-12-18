@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from core.workspace import AgentWorkspace
 from LLM_Gateway.provider_router import Message
 from Memory.session_memory import SessionMemory
 from Memory.user_memory import UserProfileMemory
@@ -59,10 +60,12 @@ class PromptManager:
         vector: VectorMemory,
         system_prompt_path: Path | str = DEFAULT_SYSTEM_PROMPT_PATH,
         user_memory: Optional[UserProfileMemory] = None,
+        workspace: Optional[AgentWorkspace] = None,
     ):
         self._session = session
         self._vector = vector
         self._user_memory = user_memory
+        self._workspace = workspace
         self._template = self._load_template(Path(system_prompt_path))
 
     # ── Template ──────────────────────────────────────────────────────────────
@@ -183,7 +186,11 @@ class PromptManager:
             system_text = system_text.replace("{" + k + "}", str(v))
         system_text = system_text.replace("{{", "{").replace("}}", "}")
 
-        # 2 — Append extra_context if provided
+        # 2 — Append workspace identity (SOUL.md / USER.md) + extra_context if provided
+        if self._workspace is not None:
+            ws_ctx = self._workspace.prompt_context()
+            if ws_ctx:
+                system_text += f"\n\n{ws_ctx}"
         if extra_context:
             system_text += f"\n\n## Additional Context\n{extra_context}"
 

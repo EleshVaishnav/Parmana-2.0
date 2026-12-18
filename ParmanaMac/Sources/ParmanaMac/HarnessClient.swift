@@ -281,6 +281,11 @@ final class HarnessClient {
             if let um = json["user_memory"] as? String {
                 status.userMemory = um
             }
+            if let ws = json["workspace"] as? [String: Any] {
+                status.soulMd = ws["soul"] as? String ?? status.soulMd
+                status.userMd = ws["user"] as? String ?? status.userMd
+                status.heartbeatMd = ws["heartbeat"] as? String ?? status.heartbeatMd
+            }
             if let specs = json["provider_specs"] as? [[String: Any]] {
                 status.providerSpecs = specs.compactMap { item in
                     guard let id = item["id"] as? String else { return nil }
@@ -423,6 +428,11 @@ final class HarnessClient {
             }
             if let um = json["user_memory"] as? String {
                 status.userMemory = um
+            }
+            if let ws = json["workspace"] as? [String: Any] {
+                status.soulMd = ws["soul"] as? String ?? status.soulMd
+                status.userMd = ws["user"] as? String ?? status.userMd
+                status.heartbeatMd = ws["heartbeat"] as? String ?? status.heartbeatMd
             }
 
         case "routine_result":
@@ -628,6 +638,14 @@ final class HarnessClient {
 
     func saveUserMemory(_ content: String) {
         sendCommand(["cmd": "save_user_memory", "content": content])
+    }
+
+    func saveWorkspace(file: String, content: String) {
+        sendCommand(["cmd": "save_workspace", "file": file, "content": content])
+    }
+
+    func runHeartbeatNow() {
+        sendCommand(["cmd": "run_heartbeat"])
     }
 
     private func parseProofs(_ raw: [[String: Any]]) -> [ProofReceiptItem] {

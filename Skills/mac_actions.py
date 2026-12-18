@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from Skills.registry import Skill, SkillParam, registry
+from core.workspace import AgentWorkspace
 
 logger = logging.getLogger(__name__)
 
@@ -254,6 +255,19 @@ def mac_action(
     )
 
 
+def workspace_read(file: str = "SOUL.md") -> str:
+    """Read an OpenClaw-style workspace file (SOUL.md, USER.md, or HEARTBEAT.md)."""
+    ws = AgentWorkspace()
+    return ws.read_file(file) or f"({file} is empty)"
+
+
+def workspace_write(file: str, content: str) -> str:
+    """Update SOUL.md, USER.md, or HEARTBEAT.md persistently."""
+    ws = AgentWorkspace()
+    path = ws.write_file(file, content)
+    return f"Updated {path}"
+
+
 def register_mac_skills(target_registry: Optional[object] = None) -> None:
     reg = registry if target_registry is None else target_registry
 
@@ -334,6 +348,27 @@ def register_mac_skills(target_registry: Optional[object] = None) -> None:
         ],
         handler=mac_action,
         tags=["macos", "automation"],
+    ))
+
+    reg.register(Skill(
+        name="workspace_read",
+        description="Read agent identity/user/heartbeat file (SOUL.md, USER.md, HEARTBEAT.md).",
+        params=[
+            SkillParam("file", "string", "Filename: SOUL.md, USER.md, or HEARTBEAT.md", required=False, default="SOUL.md"),
+        ],
+        handler=workspace_read,
+        tags=["workspace", "memory"],
+    ))
+
+    reg.register(Skill(
+        name="workspace_write",
+        description="Persist updates to SOUL.md, USER.md, or HEARTBEAT.md across restarts.",
+        params=[
+            SkillParam("file", "string", "Filename: SOUL.md, USER.md, or HEARTBEAT.md"),
+            SkillParam("content", "string", "Full markdown contents to save."),
+        ],
+        handler=workspace_write,
+        tags=["workspace", "memory"],
     ))
 
 

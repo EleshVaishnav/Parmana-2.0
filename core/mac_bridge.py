@@ -113,6 +113,7 @@ def build_status_payload(
         "telegram_allowed_ids": file_env.get("TELEGRAM_ALLOWED_USER_IDS", ""),
         "routines": state.scheduler.list_routines() if (state and state.scheduler) else [],
         "user_memory": agent._user_memory.read_memory() if hasattr(agent, "_user_memory") else "",
+        "workspace": agent._workspace.snapshot() if hasattr(agent, "_workspace") else {"soul": "", "user": "", "heartbeat": ""},
     }
 
 
@@ -357,6 +358,25 @@ async def handle_command(
             if req_id is not None:
                 payload["id"] = req_id
             _emit(payload)
+            return
+
+        if cmd == "save_workspace":
+            if hasattr(agent, "_workspace"):
+                fname = str(req.get("file") or "").strip()
+                content = str(req.get("content") or "")
+                agent._workspace.write_file(fname, content)
+            payload = build_status_payload(agent, env_path=env_path, state=state)
+            payload["saved"] = True
+            if req_id is not None:
+                payload["id"] = req_id
+            _emit(payload)
+            return
+
+        if cmd == "run_heartbeat":
+            if not state or not state.scheduler:
+                raise ValueError("Scheduler unavailable")
+            hb = await state.scheduler.run_heartbeat()
+            _emit({"event": "heartbeat_result", "id": req_id, **hb})
             return
 
         if cmd == "reset_memory":

@@ -21,6 +21,7 @@ from typing import Any, Callable, Optional
 import httpx
 import yaml
 
+from core.workspace import AgentWorkspace
 from Skills.mac_actions import mac_action
 from Skills.md_skills import _split_frontmatter
 
@@ -182,10 +183,15 @@ class RoutineScheduler:
         agent: Any,
         routines_dir: str | Path = "routines",
         on_event: Optional[Callable[[dict[str, Any]], None]] = None,
+        workspace: Optional[AgentWorkspace] = None,
+        heartbeat_interval: float = 1800.0,
     ):
         self._agent = agent
         self._dir = Path(routines_dir)
         self._on_event = on_event
+        self._workspace = workspace or getattr(agent, "_workspace", None) or AgentWorkspace()
+        self._heartbeat_interval = float(heartbeat_interval)
+        self._last_heartbeat_at = time.time()
         self._routines: list[RoutineSpec] = discover_routines(self._dir)
         self._seen_files: dict[str, set[str]] = {}
         self._last_minute_key: dict[str, str] = {}
@@ -251,9 +257,46 @@ class RoutineScheduler:
             self._on_event({"event": "routine_result", "routine": data})
         return data
 
+    async def run_heartbeat(self) -> dict[str, Any]:
+        """Evaluate active tasks in HEARTBEAT.md; alert only if action is needed."""
+        self._last_heartbeat_at = time.time()
+        tasks = self._workspace.active_heartbeat_tasks()
+        if not tasks:
+            return {"status": "idle", "reply": "HEARTBEAT_OK"}
+
+        prompt = (
+            "Evaluate this autonomous HEARTBEAT.md checklist using available tools.\n"
+            "If nothing requires user attention, reply strictly with: HEARTBEAT_OK\n"
+            "Otherwise reply concisely with what needs attention:\n\n"
+            f"{tasks}"
+        )
+        res = await self._agent.run(user_input=prompt, stream=False)
+        reply = (res.reply or "").strip()
+        if "HEARTBEAT_OK" in reply and len(reply) < 40:
+            return {"status": "ok", "reply": "HEARTBEAT_OK"}
+
+        hb_spec = RoutineSpec(
+            name="heartbeat",
+            description="HEARTBEAT.md check",
+            prompt=prompt,
+            path=self._workspace.root / "HEARTBEAT.md",
+            deliver=["notify", "telegram"],
+            enabled=True,
+        )
+        await _deliver_output(hb_spec, reply)
+        if self._on_event:
+            self._on_event({"event": "heartbeat_alert", "reply": reply})
+        return {"status": "alert", "reply": reply}
+
     async def tick(self, now: Optional[dt.datetime] = None) -> None:
         current = now or dt.datetime.now()
         minute_key = current.strftime("%Y-%m-%d %H:%M")
+
+        if (
+            self._heartbeat_interval > 0
+            and (time.time() - self._last_heartbeat_at) >= self._heartbeat_interval
+        ):
+            await self.run_heartbeat()
 
         for spec in list(self._routines):
             if not spec.enabled:

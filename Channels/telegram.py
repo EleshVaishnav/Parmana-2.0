@@ -30,6 +30,7 @@ from telegram.ext import (
 
 from core.agent import Agent
 from core.config_loader import load_config
+from Memory.thread_store import ThreadStore
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +98,7 @@ class TelegramChannel:
 
     def __init__(self, agent: Agent, token: Optional[str] = None):
         self._agent = agent
+        self._threads = ThreadStore()
         self._token = token or os.getenv("TELEGRAM_BOT_TOKEN", "")
         if not self._token:
             raise ValueError("TELEGRAM_BOT_TOKEN not set.")
@@ -255,10 +257,26 @@ class TelegramChannel:
 
         await update.message.chat.send_action(ChatAction.TYPING)
 
+        uid = update.effective_user.id if update.effective_user else "anon"
+        tid = f"tg_{uid}"
+        if self._agent._session.turn_count == 0:
+            self._threads.restore_session(tid, self._agent._session)
+
         try:
             result = await self._agent.run(
                 user_input=user_input,
                 stream=False,  # Telegram edits message for streaming — handled separately
+            )
+            self._threads.append_turn(
+                thread_id=tid,
+                user_text=user_input,
+                assistant_reply=result.reply,
+                provider=result.provider,
+                model=result.model,
+                tool_calls=[tc.get("tool", "") for tc in result.tool_calls],
+                latency_ms=result.latency_ms,
+                input_tokens=result.input_tokens,
+                output_tokens=result.output_tokens,
             )
             await self._send_reply(update, result.reply, result)
         except Exception as e:

@@ -125,4 +125,7 @@ struct HarnessStatus: Sendable {
     var telegramAllowedIds: String = ""
     var routines: [RoutineItem] = []
     var userMemory: String = ""
+    var soulMd: String = ""
+    var userMd: String = ""
+    var heartbeatMd: String = ""
 }
